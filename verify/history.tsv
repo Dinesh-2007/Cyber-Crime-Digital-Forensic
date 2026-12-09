@@ -31,3 +31,4 @@ ts	id	event	commit	hash	note	result
 2026-12-09T17:07:32Z	provenance-state-machine	run	a40b7ee	81a553801398c5b9	exit 0, 0 s	holds
 2026-12-09T17:07:33Z	api-provenance-and-eval-invariants	run	a40b7ee	7f502dd374124407	exit 0, 0.9 s	holds
 2026-12-09T17:07:33Z	web-upload-and-offset-guards	run	a40b7ee	5d3a30245bd4a6aa	exit 0, 0.4 s	holds
+2026-12-09T17:40:31Z	waived-timmy	retire	5c12078		Removed redundant timmy/ directory after merge per user request	retired
