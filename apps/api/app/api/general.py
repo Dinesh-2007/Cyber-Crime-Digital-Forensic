@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -6,6 +8,27 @@ from app.models import CanonicalEntity, Case, Event, Evidence, Finding, Processi
 from app.security import require_user
 
 router = APIRouter(tags=["dashboard"])
+
+
+@router.get("/health/live", tags=["health"], summary="Liveness probe")
+def live():
+    return {"data": {"status": "live"}}
+
+
+@router.get("/health/ready", tags=["health"], summary="Readiness probe with database connectivity check")
+def ready(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "DATABASE_UNAVAILABLE",
+                "message": "Database connectivity check failed.",
+                "details": {"components": {"api": "ready", "database": "unavailable"}},
+            },
+        ) from exc
+    return {"data": {"status": "ready", "components": {"api": "ready", "database": "ready"}}}
 
 
 @router.get("/dashboard", dependencies=[Depends(require_user)])

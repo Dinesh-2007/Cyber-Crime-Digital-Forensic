@@ -16,6 +16,22 @@ class CaseCreate(BaseModel):
     occurred_at: datetime | None = None
     investigator: str = Field(default="Investigator", max_length=160)
 
+    @field_validator("title")
+    @classmethod
+    def valid_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Title must be at least 3 characters.")
+        return cleaned
+
+    @field_validator("incident_type")
+    @classmethod
+    def valid_incident_type(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Incident type must be at least 2 characters.")
+        return cleaned
+
     @field_validator("priority")
     @classmethod
     def valid_priority(cls, value: str) -> str:
@@ -33,6 +49,22 @@ class CaseUpdate(BaseModel):
     status: str | None = None
     occurred_at: datetime | None = None
     investigator: str | None = Field(default=None, max_length=160)
+
+    @field_validator("title")
+    @classmethod
+    def valid_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Title must be at least 3 characters.")
+        return cleaned
+
+    @field_validator("incident_type")
+    @classmethod
+    def valid_incident_type(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Incident type must be at least 2 characters.")
+        return cleaned
 
     @field_validator("priority")
     @classmethod
@@ -62,8 +94,8 @@ class FindingReview(BaseModel):
     @classmethod
     def valid_status(cls, value: str) -> str:
         value = value.upper()
-        if value not in {"NEW", "REVIEWED", "DISMISSED"}:
-            raise ValueError("Finding status must be NEW, REVIEWED, or DISMISSED.")
+        if value not in {"NEW", "OPEN", "REVIEWED", "CONFIRMED", "DISMISSED"}:
+            raise ValueError("Finding status must be NEW, OPEN, REVIEWED, CONFIRMED, or DISMISSED.")
         return value
 
 

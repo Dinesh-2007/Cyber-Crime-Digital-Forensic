@@ -25,4 +25,6 @@ def test_url_keeps_query_and_removes_default_port():
 
 def test_transaction_id_keeps_semantic_punctuation_and_normalizes_case():
     assert normalize_transaction_id("txn-1001") == "TXN-1001"
+    assert normalize_transaction_id("UTR-UPI77881") == "UTR-UPI77881"
+    assert normalize_transaction_id("reference") is None
     assert normalize_transaction_id("unknown") is None

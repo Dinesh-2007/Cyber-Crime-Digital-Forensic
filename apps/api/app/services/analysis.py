@@ -220,16 +220,6 @@ def rebuild_case_analysis(db: Session, case_id: str) -> None:
         )
     ]
     if len(failed_login_chunks) >= 3:
-        supports: list[tuple[EntityOccurrence | None, str]] = []
-        for chunk, _ in failed_login_chunks:
-            associated = occurrences_by_chunk.get(chunk.id, [])
-            if associated:
-                supports.extend(
-                    (item, "Identifier in a source record containing a failed-login indicator.") for item in associated
-                )
-            else:
-                # FindingSupport permits a source without an entity occurrence.
-                supports.append((None, "Failed-login indicator in source record."))
         previous_status, previous_created_at = prior_states.get("R005:case", ("NEW", None))
         finding = Finding(
             case_id=case_id,
@@ -244,14 +234,35 @@ def rebuild_case_analysis(db: Session, case_id: str) -> None:
         )
         db.add(finding)
         db.flush()
+        seen_r005: set[tuple[str, str, str | None]] = set()
         for chunk, evidence in failed_login_chunks:
-            db.add(
-                FindingSupport(
-                    finding_id=finding.id,
-                    evidence_id=evidence.id,
-                    chunk_id=chunk.id,
-                    reason="Source text contains an explicit failed-login indicator.",
-                )
-            )
+            associated = occurrences_by_chunk.get(chunk.id, [])
+            if associated:
+                for occurrence in associated:
+                    key = (evidence.id, chunk.id, occurrence.entity_id)
+                    if key in seen_r005:
+                        continue
+                    seen_r005.add(key)
+                    db.add(
+                        FindingSupport(
+                            finding_id=finding.id,
+                            evidence_id=evidence.id,
+                            chunk_id=chunk.id,
+                            entity_id=occurrence.entity_id,
+                            reason="Source text contains an explicit failed-login indicator.",
+                        )
+                    )
+            else:
+                key = (evidence.id, chunk.id, None)
+                if key not in seen_r005:
+                    seen_r005.add(key)
+                    db.add(
+                        FindingSupport(
+                            finding_id=finding.id,
+                            evidence_id=evidence.id,
+                            chunk_id=chunk.id,
+                            reason="Source text contains an explicit failed-login indicator.",
+                        )
+                    )
 
     db.flush()

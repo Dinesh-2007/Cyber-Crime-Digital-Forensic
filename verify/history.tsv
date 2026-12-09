@@ -1,0 +1,33 @@
+ts	id	event	commit	hash	note	result
+2026-12-09T16:55:13Z	provenance-state-machine	add	a40b7ee	81a553801398c5b9	Every uploaded evidence file moves deterministically through QUEUED/PROCESSING to PROCESSED or FAILED without inventing edges or untraceable report findings.	unchecked
+2026-12-09T16:55:13Z	api-provenance-and-eval-invariants	add	a40b7ee	7f502dd374124407	Disallowed uploads are rejected before storage, every EntityOccurrence has valid chunk-bounded offsets, every relationship is an exact CO_OCCURS_IN_RECORD edge within a single case, report findings cite real evidence, and evaluation metrics remain bounded.	unchecked
+2026-12-09T16:55:13Z	web-upload-and-offset-guards	add	a40b7ee	5d3a30245bd4a6aa	Client upload validation enforces the 7-extension allowlist and 40 MiB cap, and offset highlighting safely slices only valid character spans.	unchecked
+2026-12-09T16:58:08Z	waived-apps-web-src-app-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-components-caseshell-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-components-commandsearchmodal-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-components-dashboardcharts-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-components-splitpane-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-components-common-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-lib-theme-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-pages-analysis-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-pages-copilot-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-pages-dashboard-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-pages-evidence-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-pages-reports-tsx	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-query-keys-ts	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-apps-web-src-types-ts	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:08Z	waived-scripts-seed-demo-py	waive	a40b7ee		UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	waived
+2026-12-09T16:58:09Z	waived-timmy	waive	a40b7ee		Untouched reference archive per AGENTS.md/project.md scope	waived
+2026-12-09T16:58:37Z	waived-apps-web-src-lib-theme-context-ts	waive	a40b7ee		React context type definition only	waived
+2026-12-09T16:59:02Z	provenance-state-machine	run	a40b7ee	81a553801398c5b9	exit 0, 0.1 s	holds
+2026-12-09T16:59:02Z	api-provenance-and-eval-invariants	run	a40b7ee	7f502dd374124407	exit 0, 1.6 s	holds
+2026-12-09T16:59:04Z	web-upload-and-offset-guards	run	a40b7ee	5d3a30245bd4a6aa	exit 0, 0.5 s	holds
+2026-12-09T16:59:11Z	provenance-state-machine	run	a40b7ee	81a553801398c5b9	exit 0, 0 s	holds
+2026-12-09T16:59:11Z	api-provenance-and-eval-invariants	run	a40b7ee	7f502dd374124407	exit 0, 0.9 s	holds
+2026-12-09T16:59:12Z	web-upload-and-offset-guards	run	a40b7ee	5d3a30245bd4a6aa	exit 0, 0.4 s	holds
+2026-12-09T17:02:55Z	provenance-state-machine	run	a40b7ee	81a553801398c5b9	exit 0, 0 s	holds
+2026-12-09T17:02:55Z	api-provenance-and-eval-invariants	run	a40b7ee	7f502dd374124407	exit 0, 1.1 s	holds
+2026-12-09T17:02:56Z	web-upload-and-offset-guards	run	a40b7ee	5d3a30245bd4a6aa	exit 0, 0.4 s	holds
+2026-12-09T17:07:32Z	provenance-state-machine	run	a40b7ee	81a553801398c5b9	exit 0, 0 s	holds
+2026-12-09T17:07:33Z	api-provenance-and-eval-invariants	run	a40b7ee	7f502dd374124407	exit 0, 0.9 s	holds
+2026-12-09T17:07:33Z	web-upload-and-offset-guards	run	a40b7ee	5d3a30245bd4a6aa	exit 0, 0.4 s	holds

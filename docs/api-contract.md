@@ -6,9 +6,12 @@ API prefix: `/api/v1`. Application endpoints require a bearer token returned by 
 
 | Method | Route | Purpose |
 |---|---|---|
+| GET | `/health/live` | Liveness probe (no auth) |
+| GET | `/health/ready` | Readiness probe with DB connectivity check (no auth) |
 | POST | `/auth/login` | Create an investigator session |
 | GET | `/auth/me` | Read current session identity |
 | GET | `/dashboard` | Live case/evidence/processing summary |
+| GET | `/search` | Global search across cases, entities, and parsed chunks |
 | GET, POST | `/cases` | List or create cases |
 | GET, PATCH | `/cases/{case_id}` | Read or update a case |
 | GET | `/cases/{case_id}/summary` | Case overview aggregates |
@@ -32,4 +35,4 @@ API prefix: `/api/v1`. Application endpoints require a bearer token returned by 
 | GET, POST | `/cases/{case_id}/evaluations` | List or explicitly run ground-truth evaluation |
 | GET | `/cases/{case_id}/evaluations/{evaluation_run_id}` | Read evaluation result |
 
-Health endpoints `/health/live` and `/health/ready` do not require authentication. OpenAPI is available at `/openapi.json` and `/docs`.
+Health endpoints `/api/v1/health/live` and `/api/v1/health/ready` (plus compatibility root aliases `/health/live` and `/health/ready`) do not require authentication. `/api/v1/health/ready` verifies database connectivity and returns HTTP `503` with the standard error envelope if unavailable. OpenAPI is available at `/openapi.json` and `/docs`.

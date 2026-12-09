@@ -1,11 +1,13 @@
 import logging
 import uuid
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
 
 from app.api import auth, cases, entities, evaluations, evidence, findings, general, graph, reports, search, timeline
 from app.config import CORS_ORIGINS
+from app.db import get_db
 from app.errors import install_error_handlers
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -43,20 +45,15 @@ app.include_router(timeline.router, prefix="/api/v1")
 app.include_router(findings.router, prefix="/api/v1")
 app.include_router(reports.router, prefix="/api/v1")
 app.include_router(search.router, prefix="/api/v1")
+app.include_router(search.global_router, prefix="/api/v1")
 app.include_router(evaluations.router, prefix="/api/v1")
 
 
-@app.get("/health/live", tags=["health"])
+@app.get("/health/live", tags=["health"], include_in_schema=False)
 def live():
-    return {"data": {"status": "live"}}
+    return general.live()
 
 
-@app.get("/health/ready", tags=["health"])
-def ready():
-    from sqlalchemy import text
-
-    from app.db import engine
-
-    with engine.connect() as connection:
-        connection.execute(text("SELECT 1"))
-    return {"data": {"status": "ready"}}
+@app.get("/health/ready", tags=["health"], include_in_schema=False)
+def ready(db: Session = Depends(get_db)):
+    return general.ready(db)

@@ -1,0 +1,46 @@
+
+ RUN  v5.1.2 /tmp/red_web_test
+
+ ❯ src/format.test.ts (7 tests | 1 failed) 10ms
+   ✓ splitTextByOffsets (2)
+     ✓ slices text accurately for valid character offsets 2ms
+     ✓ falls back safely when offsets are missing or invalid 0ms
+   ❯ validateEvidenceCandidate (2)
+     ✓ accepts all supported allowlisted extensions 0ms
+     × rejects disallowed extensions, empty files, and oversized files 6ms
+   ✓ hasMissingTimezoneWarning (2)
+     ✓ flags date-only, inferred, and timezone-naive timestamps 0ms
+     ✓ does not warn when exact timestamp includes explicit timezone 0ms
+   ✓ formatting helpers (1)
+     ✓ formats entity labels and masks SHA-256 digests 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+FAIL  src/format.test.ts > validateEvidenceCandidate > rejects disallowed extensions, empty files, and oversized files
+AssertionError: expected { ok: true, extension: '.html' } to match object { ok: false }
+(1 matching property omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "ok": false,
++   "ok": true,
+  }
+
+ ❯ src/format.test.ts:41:73
+     39|   it('rejects disallowed extensions, empty files, and oversized files'…
+     40|     expect(validateEvidenceCandidate({ name: 'payload.exe', size: 100 …
+     41|     expect(validateEvidenceCandidate({ name: 'page.html', size: 100 })…
+       |                                                                         ^
+     42|     expect(validateEvidenceCandidate({ name: 'archive.zip', size: 100 …
+     43|     expect(validateEvidenceCandidate({ name: 'macro.docm', size: 100 }…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 passed (7)
+   Start at  22:28:57
+   Duration  151ms (transform 63%, tests 16%, import 13%, worker 8%)
+

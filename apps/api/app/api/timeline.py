@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -10,6 +10,12 @@ from app.models import CanonicalEntity, EntityOccurrence, Event, Evidence, Evide
 from app.security import require_user
 
 router = APIRouter(prefix="/cases/{case_id}", tags=["timeline"], dependencies=[Depends(require_user)])
+
+
+def _to_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 @router.get("/events")
@@ -27,9 +33,9 @@ def list_events(
     get_case_or_404(db, case_id)
     query = db.query(Event).filter(Event.case_id == case_id)
     if date_from:
-        query = query.filter(Event.event_time >= date_from)
+        query = query.filter(Event.event_time >= _to_utc(date_from))
     if date_to:
-        query = query.filter(Event.event_time <= date_to)
+        query = query.filter(Event.event_time <= _to_utc(date_to))
     if evidence_id:
         query = query.filter(Event.evidence_id == evidence_id)
     if event_type:

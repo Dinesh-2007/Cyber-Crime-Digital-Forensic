@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from itertools import combinations
 
 from sqlalchemy.orm import Session
@@ -16,6 +17,10 @@ from app.models import (
     Report,
     ReportFinding,
 )
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def _pct(numerator: int, denominator: int) -> float | None:
@@ -95,16 +100,18 @@ def run_evaluation(db: Session, case_id: str, case_number: str) -> EvaluationRun
             # If a dataset gives only a filename, use its earliest supported event.
             matches = [event for (filename, _), events in predicted_event_index.items() if filename == key[0] for event in events]
         if matches:
-            ordered_expected.append((index, min(matches, key=lambda event: event.event_time)))
+            ordered_expected.append((index, min(matches, key=lambda event: _utc(event.event_time))))
         else:
             unmatched_events.append(key[0])
     correct_pairs = comparable_pairs = 0
     for (left_index, left_event), (right_index, right_event) in combinations(ordered_expected, 2):
-        if left_event.event_time == right_event.event_time:
+        left_time = _utc(left_event.event_time)
+        right_time = _utc(right_event.event_time)
+        if left_time == right_time:
             continue
         comparable_pairs += 1
         expected_left_before = left_index < right_index
-        observed_left_before = left_event.event_time < right_event.event_time
+        observed_left_before = left_time < right_time
         correct_pairs += int(expected_left_before == observed_left_before)
     timeline_accuracy = correct_pairs / comparable_pairs if comparable_pairs else None
 

@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "api"))
 
-import fitz  # noqa: E402
+import pymupdf  # noqa: E402
 from openpyxl import Workbook  # noqa: E402
 
 from app.config import GROUND_TRUTH_ROOT, STORAGE_ROOT  # noqa: E402
@@ -101,7 +101,7 @@ CASE_DATA = [
 
 
 def create_pdf(path: Path, text: str) -> None:
-    document = fitz.open()
+    document = pymupdf.open()
     page = document.new_page()
     page.insert_text((56, 72), text, fontsize=11)
     document.save(path)

@@ -7,7 +7,7 @@ import re
 import stat
 import time
 import uuid
-from datetime import timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -22,12 +22,7 @@ from app.models import (
     Event,
     Evidence,
     EvidenceChunk,
-    Finding,
-    FindingSupport,
     ProcessingJob,
-    Relationship,
-    RelationshipSupport,
-    ReportFinding,
     utcnow,
 )
 from app.services.analysis import rebuild_case_analysis
@@ -85,7 +80,10 @@ def validate_upload(filename: str, data: bytes) -> tuple[str, str]:
         raise UploadRejected(
             415, "EVIDENCE_SIGNATURE_MISMATCH", "The file content does not match its .pdf extension.", {"filename": display_name}
         )
-    if extension == ".xlsx" and (not data.startswith(b"PK") or b"xl/" not in data[: min(len(data), 2_000_000)]):
+    if extension == ".xlsx" and (
+        not data.startswith(b"PK")
+        or (b"xl/" not in data[: min(len(data), 2_000_000)] and b"xl/" not in data[-min(len(data), 65536) :])
+    ):
         raise UploadRejected(
             415, "EVIDENCE_SIGNATURE_MISMATCH", "The file content does not match its .xlsx extension.", {"filename": display_name}
         )
@@ -161,21 +159,8 @@ def source_reference(chunk: EvidenceChunk) -> str:
     return f"chunk {chunk.sequence_number}"
 
 
-def _clear_case_analysis(db: Session, case_id: str) -> None:
-    finding_ids = [row[0] for row in db.query(Finding.id).filter(Finding.case_id == case_id).all()]
-    if finding_ids:
-        db.query(ReportFinding).filter(ReportFinding.finding_id.in_(finding_ids)).update(
-            {ReportFinding.finding_id: None}, synchronize_session=False
-        )
-        db.query(FindingSupport).filter(FindingSupport.finding_id.in_(finding_ids)).delete(synchronize_session=False)
-        db.query(Finding).filter(Finding.id.in_(finding_ids)).delete(synchronize_session=False)
-    relationship_ids = [row[0] for row in db.query(Relationship.id).filter(Relationship.case_id == case_id).all()]
-    if relationship_ids:
-        db.query(RelationshipSupport).filter(RelationshipSupport.relationship_id.in_(relationship_ids)).delete(
-            synchronize_session=False
-        )
-        db.query(Relationship).filter(Relationship.id.in_(relationship_ids)).delete(synchronize_session=False)
-    db.flush()
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def _add_events(db: Session, case_id: str, evidence: Evidence, chunk: EvidenceChunk, parsed: ParsedChunk) -> None:
@@ -252,7 +237,6 @@ def process_evidence_job(job_id: str) -> None:
             job = db.get(ProcessingJob, job_id)
             if not evidence or not job:
                 return
-            _clear_case_analysis(db, evidence.case_id)
             # Reprocessing replaces all derived records for this evidence before creating a new version.
             db.query(EvidenceChunk).filter(EvidenceChunk.evidence_id == evidence.id).delete(synchronize_session=False)
             db.flush()
@@ -320,6 +304,9 @@ def process_evidence_job(job_id: str) -> None:
                     occurrence_total += 1
                 _add_events(db, evidence.case_id, evidence, chunk, parsed_chunk)
 
+            # Flush newly inserted occurrences before querying to prune orphaned canonical entities.
+            db.flush()
+
             # Remove orphaned canonical entities and refresh counts after a reprocess.
             for entity in db.query(CanonicalEntity).filter(CanonicalEntity.case_id == evidence.case_id).all():
                 entity_occurrences = db.query(EntityOccurrence).filter(EntityOccurrence.entity_id == entity.id).all()
@@ -327,7 +314,7 @@ def process_evidence_job(job_id: str) -> None:
                 if entity.occurrence_count == 0:
                     db.delete(entity)
                 else:
-                    observed_values = [item.observed_at for item in entity_occurrences if item.observed_at]
+                    observed_values = [_utc(item.observed_at) for item in entity_occurrences if item.observed_at]
                     entity.first_seen_at = min(observed_values) if observed_values else None
                     entity.last_seen_at = max(observed_values) if observed_values else None
             db.flush()

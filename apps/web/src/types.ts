@@ -141,6 +141,9 @@ export type UploadResult = {
 }
 
 export type SearchResult = {
+  case_id?: string
+  case_number?: string
+  case_title?: string
   evidence_id: string
   evidence_filename: string
   file_extension: string
@@ -150,6 +153,12 @@ export type SearchResult = {
   matched_values: string[]
   entities: Pick<Entity, 'id' | 'entity_type' | 'canonical_value'>[]
   uploaded_at: string
+}
+
+export type GlobalSearchResponse = {
+  results: SearchResult[]
+  matching_cases: Pick<CaseRecord, 'id' | 'case_number' | 'title' | 'status' | 'priority' | 'incident_type'>[]
+  total: number
 }
 
 export type Relationship = {
@@ -277,4 +286,12 @@ export type Job = {
   error_code: string | null
   error_message: string | null
   parser_name: string | null
+}
+
+export type HealthReady = {
+  status: string
+  service?: string
+  version?: string
+  environment?: string
+  components?: Record<string, string>
 }

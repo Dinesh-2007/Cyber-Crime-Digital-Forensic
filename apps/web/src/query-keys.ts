@@ -1,4 +1,5 @@
 export const qk = {
+  health: ['system', 'health'] as const,
   dashboard: ['dashboard'] as const,
   cases: (filters?: unknown) => ['cases', filters] as const,
   case: (caseId: string) => ['case', caseId] as const,
@@ -15,4 +16,5 @@ export const qk = {
   reports: (caseId: string) => ['reports', caseId] as const,
   report: (caseId: string, reportId: string) => ['report', caseId, reportId] as const,
   evaluations: (caseId: string) => ['evaluation', caseId] as const,
+  search: (caseId: string, query: string) => ['search', caseId, query] as const,
 }

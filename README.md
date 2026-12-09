@@ -4,15 +4,16 @@ Evidence-backed cybercrime investigation workspace. CyberTrace AI ingests suppor
 
 ## What is implemented
 
-- Case creation, dashboard, and case overview.
+- Case creation, live dashboard metrics and evidence/entity breakdown charts, and case overview split-pane workspace.
+- Collapsible workspace sidebar with case selector, live API readiness badge (`/api/v1/health/ready`), light/dark theme toggle, responsive mobile drawer, and `Ctrl+K` / `⌘K` global command search (`/api/v1/search`).
 - Multi-file uploads with extension/size validation, SHA-256, per-file processing jobs, retries, and isolated storage.
 - Parsers for TXT, LOG, CSV, JSON, XLSX, PDF, and EML.
 - Deterministic extraction and normalization for email, phone, IPv4, IPv6, URL, and transaction IDs, with occurrence offsets and chunk references.
-- Exact record co-occurrence relationships with evidence support, a Cytoscape graph, and an accessible relationship list.
+- Exact record co-occurrence relationships with evidence support, a Cytoscape graph with layout switching and PNG/JSON export, and an accessible relationship table.
 - Timestamp extraction and a source-linked timeline.
 - Deterministic findings with evidence references and review state.
-- Versioned report snapshots and evaluation metrics loaded only by the explicit evaluation workflow.
-- FastAPI API, SQLAlchemy models, Alembic migration, SQLite local mode, PostgreSQL Docker mode, and a React/TypeScript frontend.
+- Versioned JSON report snapshots and evaluation metrics (entity P/R/F1, relationship accuracy, timeline ordering accuracy, average processing time/file, evidence retrieval %, and report traceability %) loaded only by the explicit evaluation workflow.
+- FastAPI API (`/api/v1/health/live`, `/api/v1/health/ready`, `/api/v1/search`, case/evidence/analysis/report/evaluation routes), SQLAlchemy models, Alembic migration, SQLite local mode, PostgreSQL Docker mode, and a React/TypeScript frontend.
 
 All demo evidence is synthetic. Findings are investigative leads and do not establish guilt. There is no generative AI or cross-case correlation.
 
@@ -107,6 +108,7 @@ ruff check app tests
 cd apps/web
 npm run lint
 npm run build
+npm run test:unit
 
 # Browser tests (after adding Playwright browsers)
 npm run e2e

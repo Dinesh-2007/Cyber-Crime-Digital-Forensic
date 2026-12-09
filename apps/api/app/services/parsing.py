@@ -50,7 +50,7 @@ class _HTMLTextParser(HTMLParser):
 
 
 DATETIME_PATTERNS = [
-    re.compile(r"\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\b"),
+    re.compile(r"\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*(?:Z|UTC|GMT|[+-](?:[01]\d|2[0-3]):?[0-5]\d))?\b"),
     re.compile(r"\b[A-Z][a-z]{2,8}\s+\d{1,2},?\s+\d{4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?(?:\s+[+-]\d{4})?\b"),
     re.compile(r"\b\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?\b"),
 ]
@@ -60,14 +60,16 @@ DATE_PATTERNS = [
 ]
 
 
-def extract_timestamps(text: str) -> list[tuple[datetime, str, str]]:
+def extract_timestamps_with_unparsed(text: str) -> tuple[list[tuple[datetime, str, str]], list[str]]:
     found: list[tuple[int, int, datetime, str, str]] = []
+    unparsed: list[str] = []
     for pattern in DATETIME_PATTERNS:
         for match in pattern.finditer(text):
             raw = match.group(0).strip().rstrip(",")
             try:
                 parsed = date_parser.parse(raw, fuzzy=False)
             except (ValueError, OverflowError):
+                unparsed.append(raw)
                 continue
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=timezone.utc)
@@ -81,6 +83,7 @@ def extract_timestamps(text: str) -> list[tuple[datetime, str, str]]:
             try:
                 parsed = date_parser.parse(raw, fuzzy=False).replace(tzinfo=timezone.utc)
             except (ValueError, OverflowError):
+                unparsed.append(raw)
                 continue
             found.append((match.start(), match.end(), parsed, raw, "DATE_ONLY"))
             occupied.append((match.start(), match.end()))
@@ -92,13 +95,20 @@ def extract_timestamps(text: str) -> list[tuple[datetime, str, str]]:
         if key not in seen:
             unique.append((moment, raw, precision))
             seen.add(key)
-    return unique
+    return unique, unparsed
+
+
+def extract_timestamps(text: str) -> list[tuple[datetime, str, str]]:
+    timestamps, _ = extract_timestamps_with_unparsed(text)
+    return timestamps
 
 
 def _with_timestamp(chunk: ParsedChunk) -> ParsedChunk:
-    timestamps = extract_timestamps(chunk.text)
+    timestamps, unparsed = extract_timestamps_with_unparsed(chunk.text)
     if timestamps:
         chunk.observed_at, chunk.timestamp_raw, chunk.timestamp_precision = timestamps[0]
+    if unparsed:
+        chunk.metadata["unparsed_timestamps"] = unparsed
     return chunk
 
 
@@ -169,35 +179,41 @@ def parse_evidence(filename: str, data: bytes) -> ParsedEvidence:
         from openpyxl import load_workbook
 
         workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-        for sheet in workbook.worksheets:
-            rows = sheet.iter_rows(values_only=True)
-            headers = [str(value) if value is not None else f"column_{index + 1}" for index, value in enumerate(next(rows, ()))]
-            for row_number, row in enumerate(rows, start=2):
-                items = [
-                    f"{headers[index] if index < len(headers) else f'column_{index + 1}'}: {value}"
-                    for index, value in enumerate(row)
-                    if value is not None
-                ]
-                if items:
-                    chunks.append(
-                        _with_timestamp(
-                            ParsedChunk(
-                                "\n".join(items),
-                                "XLSX_ROW",
-                                row_number=row_number,
-                                metadata={"sheet": sheet.title, "headers": headers},
+        try:
+            for sheet in workbook.worksheets:
+                rows = sheet.iter_rows(values_only=True)
+                headers = [str(value) if value is not None else f"column_{index + 1}" for index, value in enumerate(next(rows, ()))]
+                for row_number, row in enumerate(rows, start=2):
+                    items = [
+                        f"{headers[index] if index < len(headers) else f'column_{index + 1}'}: {value}"
+                        for index, value in enumerate(row)
+                        if value is not None
+                    ]
+                    if items:
+                        chunks.append(
+                            _with_timestamp(
+                                ParsedChunk(
+                                    "\n".join(items),
+                                    "XLSX_ROW",
+                                    row_number=row_number,
+                                    metadata={"sheet": sheet.title, "headers": headers},
+                                )
                             )
                         )
-                    )
+        finally:
+            workbook.close()
         parser_name = "xlsx"
     elif extension == ".pdf":
-        import fitz
+        import pymupdf
 
-        document = fitz.open(stream=data, filetype="pdf")
-        for page_index, page in enumerate(document, start=1):
-            text = page.get_text("text")
-            if text.strip():
-                chunks.append(_with_timestamp(ParsedChunk(text, "PDF_PAGE", page_number=page_index)))
+        document = pymupdf.open(stream=data, filetype="pdf")
+        try:
+            for page_index, page in enumerate(document, start=1):
+                text = page.get_text("text")
+                if text.strip():
+                    chunks.append(_with_timestamp(ParsedChunk(text, "PDF_PAGE", page_number=page_index)))
+        finally:
+            document.close()
         warning = "PDF text extraction follows the file's text layer; visual reading order may differ."
         parser_name = "pymupdf"
     elif extension == ".eml":
@@ -222,8 +238,9 @@ def parse_evidence(filename: str, data: bytes) -> ParsedEvidence:
                 header_chunk.timestamp_raw = str(message.get("Date"))
                 header_chunk.timestamp_precision = "EXACT"
         except (TypeError, ValueError, OverflowError):
-            pass
-        chunks.append(header_chunk)
+            header_chunk.metadata["unparsed_timestamps"] = [str(message.get("Date"))]
+        if header_chunk.text or header_chunk.message_id:
+            chunks.append(header_chunk)
         bodies: list[str] = []
         html_body = ""
         if message.is_multipart():

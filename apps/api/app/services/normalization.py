@@ -69,7 +69,7 @@ def normalize_url(raw: str) -> str | None:
 
 def normalize_transaction_id(raw: str) -> str | None:
     value = raw.strip()
-    if not re.fullmatch(r"(?:TXN|UPI|UTR|REF|TRX|TNO)[-_]?[A-Z0-9]{3,}", value, re.I):
+    if not re.fullmatch(r"(?:TXN|UPI|UTR|REF|TRX|TNO)[-_]?(?=[A-Z0-9]*\d)[A-Z0-9]{3,}", value, re.I):
         return None
     return value.upper()
 

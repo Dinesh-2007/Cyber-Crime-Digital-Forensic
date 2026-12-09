@@ -1,7 +1,7 @@
 import type {
   ApiErrorShape, ApiList, CaseRecord, CaseSummary, DashboardRecord, Entity, EvidenceContent, EvidenceRecord,
-  EvaluationRecord, Finding, GraphData, Job, OccurrenceRecord, Relationship, ReportRecord, SearchResult,
-  TimelineEvent, UploadResult,
+  EvaluationRecord, Finding, GlobalSearchResponse, GraphData, HealthReady, Job, OccurrenceRecord, Relationship,
+  ReportRecord, SearchResult, TimelineEvent, UploadResult,
 } from './types'
 
 export class ApiError extends Error {
@@ -41,13 +41,13 @@ export async function downloadEvidence(caseId: string, evidenceId: string, filen
   URL.revokeObjectURL(url)
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestRaw<T, M = Record<string, unknown>>(path: string, init: RequestInit = {}): Promise<{ data: T; meta?: M }> {
   const headers = new Headers(init.headers)
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const response = await fetch(`/api/v1${path}`, { ...init, headers })
-  const payload = await response.json().catch(() => ({})) as ApiErrorShape & { data?: T }
+  const payload = await response.json().catch(() => ({})) as ApiErrorShape & { data?: T; meta?: M }
   if (!response.ok) {
     if (response.status === 401 && path !== '/auth/login') {
       window.localStorage.removeItem(tokenKey)
@@ -55,7 +55,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     throw new ApiError(response.status, payload.error || { message: 'The request could not be completed.' })
   }
-  return payload.data as T
+  return { data: payload.data as T, meta: payload.meta }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { data } = await requestRaw<T>(path, init)
+  return data
 }
 
 const query = (values: Record<string, string | number | undefined | null>) => {
@@ -65,7 +70,17 @@ const query = (values: Record<string, string | number | undefined | null>) => {
   return encoded ? `?${encoded}` : ''
 }
 
+export async function fetchHealthReady(): Promise<HealthReady> {
+  const response = await fetch('/api/v1/health/ready', { cache: 'no-store', headers: { Accept: 'application/json' } })
+  if (!response.ok) {
+    throw new Error(`API readiness check failed (${response.status})`)
+  }
+  const json = (await response.json()) as { data?: HealthReady } & HealthReady
+  return json.data ?? json
+}
+
 export const api = {
+  healthReady: fetchHealthReady,
   login: (email: string, password: string) => request<{ access_token: string; user: { email: string; role: string } }>('/auth/login', {
     method: 'POST', body: JSON.stringify({ email, password }),
   }),
@@ -98,6 +113,17 @@ export const api = {
   evaluations: (caseId: string) => request<ApiList<EvaluationRecord>>(`/cases/${caseId}/evaluations`),
   runEvaluation: (caseId: string) => request<EvaluationRecord>(`/cases/${caseId}/evaluations`, { method: 'POST', body: JSON.stringify({}) }),
   search: (caseId: string, q: string) => request<ApiList<SearchResult>>(`/cases/${caseId}/search${query({ query: q })}`),
+  globalSearch: async (q: string, caseId?: string): Promise<GlobalSearchResponse> => {
+    const { data, meta } = await requestRaw<
+      SearchResult[],
+      { matching_cases?: GlobalSearchResponse['matching_cases']; total?: number }
+    >(`/search${query({ query: q, case_id: caseId })}`)
+    return {
+      results: data ?? [],
+      matching_cases: meta?.matching_cases ?? [],
+      total: meta?.total ?? (data?.length ?? 0),
+    }
+  },
 }
 
 export const shouldRetry = (failureCount: number, error: unknown) => {

@@ -1,0 +1,28 @@
+Model CyberTrace evidence provenance & evaluation workflow. 34 states, 113 transitions, deepest path 7.
+Exhaustive. Every reachable state was visited, so a pass is a proof for this model and these bounds.
+  assumes single case with one evidence slot (0..1 files) and up to 2 report snapshots
+  assumes sequential worker execution without concurrent race conditions
+  assumes strong fairness: every enabled job or review step is eventually taken
+FAIL  inv:edges-require-cooccurrence. relationship edge emitted without >=2 entities in a chunk (and 5 more). Steps: uploadValid, startJob, completeJob("single_entity").
+pass  inv:finding-requires-processed-evidence. 34 states checked, exhaustive
+pass  inv:report-findings-traceable. 34 states checked, exhaustive
+pass  inv:no-derived-data-before-processing. 34 states checked, exhaustive
+pass  guard:uploadValid. 34 enabled and refused cases agree with the implementation, exhaustive
+pass  post:uploadValid. 1 transitions checked, exhaustive
+pass  guard:startJob. 34 enabled and refused cases agree with the implementation, exhaustive
+pass  post:startJob. 1 transitions checked, exhaustive
+pass  guard:completeJob. 102 enabled and refused cases agree with the implementation, exhaustive
+pass  post:completeJob. 3 transitions checked, exhaustive
+pass  guard:retryJob. 34 enabled and refused cases agree with the implementation, exhaustive
+pass  post:retryJob. 1 transitions checked, exhaustive
+pass  guard:reviewFinding. 102 enabled and refused cases agree with the implementation, exhaustive
+pass  post:reviewFinding. 72 transitions checked, exhaustive
+pass  guard:generateReport. 34 enabled and refused cases agree with the implementation, exhaustive
+pass  post:generateReport. 20 transitions checked, exhaustive
+pass  guard:runEvaluation. 34 enabled and refused cases agree with the implementation, exhaustive
+pass  post:runEvaluation. 15 transitions checked, exhaustive
+pass  pure. no apply changed its input
+pass  deadlock. every state has a step or is a stopping point, exhaustive
+pass  coverage. every step was possible somewhere, 7 of 7
+pass  live:queued-evidence-reaches-terminal-processing-state. holds from 2 states under strong fairness, exhaustive
+pass  live:processed-case-reaches-report-and-evaluation. holds from 30 states under strong fairness, exhaustive

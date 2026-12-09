@@ -1,0 +1,6 @@
+FAIL  pre:upload-allowlist-and-signatures. 8 disallowed/malformed payloads rejected with 0 files written to storage
+pass  post:entity-occurrence-exact-offsets. checked 24 EntityOccurrence spans against persisted EvidenceChunk.text (bad=0)
+pass  inv:exact-cooccurrence-and-case-isolation. checked 10 relationships and zero cross-case leakage (bad=0)
+pass  post:extraction-non-overlapping-phone. extracted 5 bounded spans
+pass  inv:report-finding-traceability. 7 report findings all carry persisted evidence_reference_count > 0
+pass  inv:evaluation-metrics-bounded-and-non-null. P=1.000 R=1.000 F1=1.000 Rel=1.000 TL=1.000 Ret=100.0% Trace=100.0%

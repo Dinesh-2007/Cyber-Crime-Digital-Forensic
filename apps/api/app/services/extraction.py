@@ -18,10 +18,10 @@ EMAIL_PATTERN = re.compile(
 URL_PATTERN = re.compile(r"https?://[^\s<>\"']+", re.I)
 IPV4_PATTERN = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 IPV6_PATTERN = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F]{0,4}(?![\w:])")
-TRANSACTION_PATTERN = re.compile(r"\b(?:TXN|UPI|UTR|REF|TRX|TNO)[-_]?[A-Z0-9]{3,}\b", re.I)
+TRANSACTION_PATTERN = re.compile(r"\b(?:TXN|UPI|UTR|REF|TRX|TNO)[-_]?(?=[A-Z0-9]*\d)[A-Z0-9]{3,}\b", re.I)
 PHONE_PATTERN = re.compile(r"(?<![\w])\+?\d[\d\s()\-]{5,}\d(?![\w])")
 DATE_OR_TIME_PATTERN = re.compile(
-    r"\b(?:\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?|\d{1,2}:\d{2}(?::\d{2})?)\b"
+    r"\b(?:\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\s*(?:Z|UTC|GMT|[+-](?:[01]\d|2[0-3]):?[0-5]\d))?)?|\d{1,2}:\d{2}(?::\d{2})?)\b"
 )
 
 
@@ -48,6 +48,8 @@ def extract_entities(text: str) -> list[ExtractedEntity]:
         for match in pattern.finditer(text):
             raw = match.group(0).rstrip('.,;:!?)"]}')
             span_end = match.start() + len(raw)
+            if span_end <= match.start():
+                continue
             if entity_type in {"IPV4", "IPV6"}:
                 normalized_ip = normalize_ip(raw)
                 value = normalized_ip[1] if normalized_ip and normalized_ip[0] == entity_type else None
