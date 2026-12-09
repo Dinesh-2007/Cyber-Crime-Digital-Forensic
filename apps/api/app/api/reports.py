@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.cases import get_case_or_404
@@ -20,6 +21,7 @@ from app.models import (
     ReportFinding,
 )
 from app.security import require_investigator, require_user
+from app.services.pdf_report import render_report_pdf, report_pdf_filename
 
 router = APIRouter(prefix="/cases/{case_id}", tags=["reports"], dependencies=[Depends(require_user)])
 
@@ -249,4 +251,11 @@ def download_report(case_id: str, report_id: str, db: Session = Depends(get_db))
     report = db.query(Report).filter(Report.case_id == case_id, Report.id == report_id).first()
     if not report:
         raise HTTPException(status_code=404, detail={"code": "REPORT_NOT_FOUND", "message": "This report was not found."})
-    return {"data": serialize_report(report)}
+    serialized = serialize_report(report)
+    pdf_bytes = render_report_pdf(serialized)
+    filename = report_pdf_filename(report.title, report.version)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

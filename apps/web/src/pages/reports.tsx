@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowDownToLine, ArrowRight, FileCheck2, FilePlus2, FileText, Info,
   Moon, RefreshCw, ShieldCheck, Sun,
 } from 'lucide-react'
-import { ApiError, api } from '../api'
+import { ApiError, api, downloadReportPdf } from '../api'
 import { qk } from '../query-keys'
 import { formatDate } from '../lib/format'
 import { useTheme } from '../lib/theme-context'
@@ -13,14 +14,26 @@ import {
   Card, EmptyBlock, ErrorBlock, LoadingBlock, PageTitle, SectionHeading, SourceLink, StatusPill,
 } from '../components/common'
 
-function downloadJson(report: ReportRecord) {
-  const blob = new Blob([JSON.stringify(report.payload, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = `${report.title.replace(/[^a-z0-9-_ ]/gi, '').replaceAll(' ', '-')}-v${report.version}.json`
-  anchor.click()
-  URL.revokeObjectURL(url)
+function reportPdfFilename(report: ReportRecord) {
+  const slug = report.title.replace(/[^a-z0-9._-]+/gi, '-').replace(/^-+|-+$/g, '') || 'investigation-report'
+  return `${slug}-v${report.version}.pdf`
+}
+
+function useReportPdfDownload(caseId: string) {
+  const [downloadError, setDownloadError] = useState('')
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const downloadPdf = async (report: ReportRecord) => {
+    setDownloadError('')
+    setDownloadingId(report.id)
+    try {
+      await downloadReportPdf(caseId, report.id, reportPdfFilename(report))
+    } catch (err) {
+      setDownloadError(err instanceof ApiError ? err.message : 'The PDF report could not be downloaded.')
+    } finally {
+      setDownloadingId(null)
+    }
+  }
+  return { downloadError, downloadingId, downloadPdf }
 }
 
 export function ReportsPage() {
@@ -36,6 +49,7 @@ export function ReportsPage() {
       navigate(`/cases/${caseId}/reports/${report.id}`)
     },
   })
+  const { downloadError, downloadingId, downloadPdf } = useReportPdfDownload(caseId)
 
   return (
     <>
@@ -60,9 +74,9 @@ export function ReportsPage() {
           </>
         }
       />
-      {generate.isError && (
+      {(generate.isError || downloadError) && (
         <div className="inline-alert danger">
-          {generate.error instanceof ApiError ? generate.error.message : 'The report could not be generated.'}
+          {downloadError || (generate.error instanceof ApiError ? generate.error.message : 'The report could not be generated.')}
         </div>
       )}
       <Card className="table-card">
@@ -102,9 +116,10 @@ export function ReportsPage() {
                 <button
                   type="button"
                   className="button button-secondary button-sm"
-                  onClick={() => downloadJson(report)}
+                  onClick={() => void downloadPdf(report)}
+                  disabled={downloadingId === report.id}
                 >
-                  <ArrowDownToLine size={14} /> JSON
+                  <ArrowDownToLine size={14} /> {downloadingId === report.id ? 'PDF…' : 'PDF'}
                 </button>
                 <Link className="button button-secondary button-sm" to={`/cases/${caseId}/reports/${report.id}`}>
                   Open report <ArrowRight size={14} />
@@ -118,7 +133,7 @@ export function ReportsPage() {
         <ShieldCheck size={18} />
         <div>
           <b>Provenance is preserved</b>
-          <p>Analytical findings in a report are included only when they resolve to persisted evidence support records. Downloads export as JSON.</p>
+          <p>Analytical findings in a report are included only when they resolve to persisted evidence support records. Downloads export as PDF.</p>
         </div>
       </Card>
     </>
@@ -128,6 +143,7 @@ export function ReportsPage() {
 export function ReportViewerPage() {
   const { caseId = '', reportId = '' } = useParams()
   const query = useQuery({ queryKey: qk.report(caseId, reportId), queryFn: () => api.report(caseId, reportId) })
+  const { downloadError, downloadingId, downloadPdf } = useReportPdfDownload(caseId)
   if (query.isLoading) return <LoadingBlock label="Opening report snapshot…" />
   if (query.isError) return <ErrorBlock error={query.error} retry={() => void query.refetch()} />
   if (!query.data) return <LoadingBlock label="Opening report snapshot…" />
@@ -149,10 +165,16 @@ export function ReportViewerPage() {
             subtitle={`Generated ${formatDate(report.generated_at, true)} · ${report.generated_by}`}
           />
         </div>
-        <button type="button" className="button button-secondary" onClick={() => downloadJson(report)}>
-          <ArrowDownToLine size={15} /> Download JSON
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => void downloadPdf(report)}
+          disabled={downloadingId === report.id}
+        >
+          <ArrowDownToLine size={15} /> {downloadingId === report.id ? 'Downloading PDF…' : 'Download PDF'}
         </button>
       </div>
+      {downloadError && <div className="inline-alert danger">{downloadError}</div>}
 
       <div className="report-document">
         <div className="report-document-cover">

@@ -378,9 +378,15 @@ def test_planted_multiformat_benign_control_isolation_and_evaluations(isolated_c
     r2 = client.post(f"/api/v1/cases/{planted_id}/reports", headers=headers)
     assert r2.status_code == 201
     assert r2.json()["data"]["version"] == 2
-    dl = client.get(f"/api/v1/cases/{planted_id}/reports/{r2.json()['data']['id']}/download", headers=headers)
+    r2_id = r2.json()["data"]["id"]
+    detail = client.get(f"/api/v1/cases/{planted_id}/reports/{r2_id}", headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["data"]["payload"]["findings"]
+    dl = client.get(f"/api/v1/cases/{planted_id}/reports/{r2_id}/download", headers=headers)
     assert dl.status_code == 200
-    assert dl.json()["data"]["payload"]["findings"]
+    assert dl.headers["content-type"].startswith("application/pdf")
+    assert ".pdf" in dl.headers.get("content-disposition", "")
+    assert dl.content.startswith(b"%PDF-")
 
     # Explicit evaluation endpoint with all 6 metrics
     gt_dir = gt_root / planted["case_number"]

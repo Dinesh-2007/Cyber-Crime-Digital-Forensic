@@ -25,20 +25,38 @@ export class ApiError extends Error {
 export const tokenKey = 'cybertrace.access-token'
 export const getToken = () => window.localStorage.getItem(tokenKey)
 
-export async function downloadEvidence(caseId: string, evidenceId: string, filename: string) {
+async function downloadAuthorizedFile(path: string, filename: string, fallbackErrorMessage: string) {
   const headers = new Headers()
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`/api/v1/cases/${caseId}/evidence/${evidenceId}/raw`, { headers })
+  const response = await fetch(`/api/v1${path}`, { headers })
   if (!response.ok) {
     const payload = await response.json().catch(() => ({})) as ApiErrorShape
-    throw new ApiError(response.status, payload.error || { message: 'The evidence file could not be downloaded.' })
+    throw new ApiError(response.status, payload.error || { message: fallbackErrorMessage })
   }
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
-  anchor.href = url; anchor.download = filename; anchor.click()
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
   URL.revokeObjectURL(url)
+}
+
+export function downloadEvidence(caseId: string, evidenceId: string, filename: string) {
+  return downloadAuthorizedFile(
+    `/cases/${caseId}/evidence/${evidenceId}/raw`,
+    filename,
+    'The evidence file could not be downloaded.',
+  )
+}
+
+export function downloadReportPdf(caseId: string, reportId: string, filename: string) {
+  return downloadAuthorizedFile(
+    `/cases/${caseId}/reports/${reportId}/download`,
+    filename,
+    'The PDF report could not be downloaded.',
+  )
 }
 
 async function requestRaw<T, M = Record<string, unknown>>(path: string, init: RequestInit = {}): Promise<{ data: T; meta?: M }> {
