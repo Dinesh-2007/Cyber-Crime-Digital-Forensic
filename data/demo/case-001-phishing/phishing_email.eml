@@ -1,0 +1,10 @@
+From: Secure Payments <alerts@shop-secure.example>
+To: victim@example.test
+Subject: Payment verification required
+Date: Tue, 18 Mar 2025 08:55:00 +0530
+Message-ID: <mail-case001-001@cybertrace.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+2025-03-18 08:55:00 +05:30 A payment was paused. Verify at https://shop-secure.example/pay?id=TXN1001 or contact +91 98765 43210.
+This is a synthetic training artifact. Do not visit the URL.

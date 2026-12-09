@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+dist/
+storage/
+apps/web/playwright-report/
+apps/web/test-results/
+data/ground_truth/*/
+!data/ground_truth/.gitkeep

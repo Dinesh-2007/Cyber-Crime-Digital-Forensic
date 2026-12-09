@@ -1,0 +1,6 @@
+{
+  "sessions": [
+    {"timestamp": "2025-05-09T07:20:00+05:30", "account": "account.owner@example.test", "ip": "198.51.100.22", "url": "https://secure-login.example/session"},
+    {"timestamp": "2025-05-09T07:31:00+05:30", "account": "unrelated@innocent.example", "ip": "203.0.113.99", "url": "https://status.example.org/"}
+  ]
+}

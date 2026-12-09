@@ -1,0 +1,6 @@
+{
+  "events": [
+    {"timestamp": "2025-03-18T09:03:20+05:30", "source_ip": "192.0.2.15", "account_email": "victim@example.test", "event": "new browser session"},
+    {"timestamp": "2025-03-18T09:06:00+05:30", "source_ip": "198.51.100.9", "account_email": "unrelated@innocent.example", "event": "routine sign in"}
+  ]
+}

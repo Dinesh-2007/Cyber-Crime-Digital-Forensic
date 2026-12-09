@@ -1,0 +1,18 @@
+export const qk = {
+  dashboard: ['dashboard'] as const,
+  cases: (filters?: unknown) => ['cases', filters] as const,
+  case: (caseId: string) => ['case', caseId] as const,
+  caseSummary: (caseId: string) => ['case-summary', caseId] as const,
+  evidence: (caseId: string, filters?: unknown) => ['evidence', caseId, filters] as const,
+  evidenceContent: (caseId: string, evidenceId: string) => ['evidence', caseId, evidenceId] as const,
+  jobs: (caseId: string) => ['jobs', caseId] as const,
+  entities: (caseId: string, filters?: unknown) => ['entities', caseId, filters] as const,
+  entity: (caseId: string, entityId: string) => ['entity', caseId, entityId] as const,
+  occurrences: (caseId: string, entityId: string) => ['occurrences', caseId, entityId] as const,
+  graph: (caseId: string, filters?: unknown) => ['graph', caseId, filters] as const,
+  events: (caseId: string, filters?: unknown) => ['events', caseId, filters] as const,
+  findings: (caseId: string, filters?: unknown) => ['findings', caseId, filters] as const,
+  reports: (caseId: string) => ['reports', caseId] as const,
+  report: (caseId: string, reportId: string) => ['report', caseId, reportId] as const,
+  evaluations: (caseId: string) => ['evaluation', caseId] as const,
+}

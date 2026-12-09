@@ -1,0 +1,3 @@
+2025-04-02 11:12:00 +05:30 Customer: The UPI request mentioned UTR-UPI77881 and asked me to call +91 99887 76655.
+2025-04-02 11:15:00 +05:30 Customer: I opened https://pay-check.example/collect?ref=UPI77881 from that message.
+2025-04-02 11:18:00 +05:30 Agent: The unrelated number +91 90000 11111 belongs to a different service record.

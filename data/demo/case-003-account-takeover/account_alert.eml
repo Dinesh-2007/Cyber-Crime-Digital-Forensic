@@ -1,0 +1,9 @@
+From: Account Security <security@secure-login.example>
+To: account.owner@example.test
+Subject: New sign in notification
+Date: Fri, 9 May 2025 07:20:00 +0530
+Message-ID: <mail-case003-001@cybertrace.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+2025-05-09 07:20:00 +05:30 A new session from 198.51.100.22 accessed https://secure-login.example/session. Contact +91 98700 12345 if this was not you.
