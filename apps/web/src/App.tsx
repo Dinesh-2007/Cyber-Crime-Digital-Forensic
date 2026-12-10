@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Activity, Bell, BookOpenCheck, Bot, ChevronDown, ChevronRight,
   CircleHelp, Database, FileClock, FileText, FolderKanban, GitBranch,
-  LayoutDashboard, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen,
+  Layers, LayoutDashboard, ListChecks, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen,
   Search, Settings, Shield, ShieldAlert, Sun, UsersRound, X,
 } from 'lucide-react'
 import { api, getToken, tokenKey } from './api'
@@ -15,7 +15,7 @@ import { CommandSearchModal } from './components/CommandSearchModal'
 import { CaseShell } from './components/CaseShell'
 import {
   DashboardPage, CaseListPage, CreateCasePage, CaseOverviewPage, EvidencePage,
-  UploadPage, EvidenceViewerPage, ProcessingPage, EntityPage, EntityDetailPage,
+  UploadPage, EvidenceViewerPage, ProcessingPage, SchemasPage, EntityPage, EntityDetailPage,
   GraphPage, TimelinePage, FindingsPage, CopilotPage, ReportsPage, ReportViewerPage,
   EvaluationPage, SettingsPage,
 } from './pages'
@@ -129,6 +129,7 @@ const globalNav = [
   { label: 'Dashboard', to: '/dashboard', suffix: undefined, icon: LayoutDashboard },
   { label: 'Cases', to: '/cases', suffix: undefined, icon: FolderKanban },
   { label: 'Evidence', to: '', suffix: '/evidence', icon: Database },
+  { label: 'Schema & Mapping', to: '', suffix: '/schemas', icon: Layers },
   { label: 'Processing', to: '', suffix: '/processing', icon: Activity },
   { label: 'Entities', to: '', suffix: '/entities', icon: UsersRound },
   { label: 'Relationship Graph', to: '', suffix: '/graph', icon: GitBranch },
@@ -551,6 +552,8 @@ function RouteView() {
             <Route path="/cases/:caseId/evidence" element={<EvidencePage />} />
             <Route path="/cases/:caseId/evidence/upload" element={<UploadPage />} />
             <Route path="/cases/:caseId/evidence/:evidenceId" element={<EvidenceViewerPage />} />
+            <Route path="/cases/:caseId/evidence/:evidenceId/schema" element={<SchemasPage />} />
+            <Route path="/cases/:caseId/schemas" element={<SchemasPage />} />
             <Route path="/cases/:caseId/processing" element={<ProcessingPage />} />
             <Route path="/cases/:caseId/entities" element={<EntityPage />} />
             <Route path="/cases/:caseId/entities/:entityId" element={<EntityDetailPage />} />

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -122,3 +123,159 @@ class CaseRead(BaseModel):
     investigator: str
     created_at: datetime
     updated_at: datetime
+
+
+class FieldMappingActionItem(BaseModel):
+    mapping_id: str | None = None
+    source_field_path: str | None = None
+    source_field_name: str | None = None
+    action: str | None = None
+    status: str | None = None
+    canonical_field: str | None = None
+    entity_type_code: str | None = None
+    is_locked: bool | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("action")
+    @classmethod
+    def valid_action(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        cleaned = value.strip().upper()
+        if cleaned not in {"APPROVE", "CONFIRM", "OVERRIDE", "REJECT", "RESET"}:
+            raise ValueError("Action must be APPROVE, CONFIRM, OVERRIDE, REJECT, or RESET.")
+        return cleaned
+
+    @field_validator("status")
+    @classmethod
+    def valid_status(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        cleaned = value.strip().upper()
+        if cleaned not in {"APPROVED", "CONFIRMED", "OVERRIDDEN", "REJECTED", "PENDING_REVIEW", "SUGGESTED", "UNMAPPED"}:
+            raise ValueError("Invalid mapping status.")
+        return cleaned
+
+
+class FieldMappingUpdateRequest(BaseModel):
+    mappings: list[FieldMappingActionItem] | None = None
+    mapping_id: str | None = None
+    source_field_path: str | None = None
+    source_field_name: str | None = None
+    action: str | None = None
+    status: str | None = None
+    canonical_field: str | None = None
+    entity_type_code: str | None = None
+    is_locked: bool | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    remap: bool = True
+
+    @field_validator("action")
+    @classmethod
+    def valid_action(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        cleaned = value.strip().upper()
+        if cleaned not in {"APPROVE", "CONFIRM", "OVERRIDE", "REJECT", "RESET"}:
+            raise ValueError("Action must be APPROVE, CONFIRM, OVERRIDE, REJECT, or RESET.")
+        return cleaned
+
+    @field_validator("status")
+    @classmethod
+    def valid_status(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        cleaned = value.strip().upper()
+        if cleaned not in {"APPROVED", "CONFIRMED", "OVERRIDDEN", "REJECTED", "PENDING_REVIEW", "SUGGESTED", "UNMAPPED"}:
+            raise ValueError("Invalid mapping status.")
+        return cleaned
+
+
+class MappingTemplateCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    description: str = Field(default="", max_length=2000)
+    case_id: str | None = None
+    is_global: bool = False
+    evidence_id: str | None = None
+    source_evidence_id: str | None = None
+    evidence_category: str | None = Field(default=None, max_length=64)
+    schema_fingerprint: str | None = Field(default=None, max_length=128)
+    source_format: str | None = Field(default=None, max_length=32)
+    mappings: dict[str, Any] | list[dict[str, Any]] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Template name must be at least 2 characters.")
+        return cleaned
+
+
+class ApplyMappingTemplateRequest(BaseModel):
+    template_id: str | None = None
+    evidence_id: str | None = None
+    overwrite_locked: bool = False
+    remap: bool = True
+
+
+class ReprocessRequest(BaseModel):
+    preserve_confirmed_mappings: bool = True
+    template_id: str | None = None
+
+
+class RemapRequest(BaseModel):
+    template_id: str | None = None
+
+
+class EntityTypeCreate(BaseModel):
+    code: str = Field(min_length=2, max_length=64)
+    display_name: str | None = Field(default=None, max_length=120)
+    category: str = Field(default="Custom", max_length=64)
+    description: str = Field(default="", max_length=2000)
+    case_id: str | None = None
+    normalizer_key: str | None = Field(default="namespaced_id", max_length=64)
+    default_canonical_field: str | None = Field(default=None, max_length=120)
+    validation_pattern: str | None = Field(default=None, max_length=512)
+
+    @field_validator("code")
+    @classmethod
+    def valid_code(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Entity type code must be at least 2 characters.")
+        return cleaned
+
+
+class IdentityAliasCreate(BaseModel):
+    primary_entity_id: str
+    alias_entity_id: str | None = None
+    alias_type: str = Field(default="ALIAS", max_length=64)
+    alias_value: str = Field(min_length=1, max_length=1024)
+    link_basis: str = Field(default="MANUAL", max_length=120)
+    explanation: str = Field(default="", max_length=2000)
+    verification_status: str = Field(default="UNVERIFIED", max_length=32)
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    evidence_id: str | None = None
+    chunk_id: str | None = None
+
+    @field_validator("verification_status")
+    @classmethod
+    def valid_verification_status(cls, value: str) -> str:
+        cleaned = value.strip().upper()
+        if cleaned not in {"VERIFIED", "UNVERIFIED", "REJECTED"}:
+            raise ValueError("Verification status must be VERIFIED, UNVERIFIED, or REJECTED.")
+        return cleaned
+
+
+class IdentityAliasVerify(BaseModel):
+    verification_status: str
+    explanation: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("verification_status")
+    @classmethod
+    def valid_verification_status(cls, value: str) -> str:
+        cleaned = value.strip().upper()
+        if cleaned not in {"VERIFIED", "UNVERIFIED", "REJECTED"}:
+            raise ValueError("Verification status must be VERIFIED, UNVERIFIED, or REJECTED.")
+        return cleaned

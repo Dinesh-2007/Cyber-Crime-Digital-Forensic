@@ -1,0 +1,6 @@
+time,source_user,dest_user,source_computer,dest_computer,auth_type,logon_type,auth_orientation,success_failure,src_ip,dst_ip
+2026-03-11T10:00:01Z,U101@DOM1,U101@DOM1,C101,C450,Kerberos,Network,LogOn,Success,192.0.2.101,192.0.2.250
+2026-03-11T10:01:15Z,U101@DOM1,ADMIN@DOM1,C101,DC01,NTLM,Network,LogOn,Fail,192.0.2.101,192.0.2.10
+2026-03-11T10:01:22Z,U101@DOM1,ADMIN@DOM1,C101,DC01,NTLM,Network,LogOn,Fail,192.0.2.101,192.0.2.10
+2026-03-11T10:01:30Z,U101@DOM1,ADMIN@DOM1,C101,DC01,NTLM,Network,LogOn,Fail,192.0.2.101,192.0.2.10
+2026-03-11T10:02:05Z,U101@DOM1,ADMIN@DOM1,C101,DC01,Kerberos,Interactive,LogOn,Success,192.0.2.101,192.0.2.10

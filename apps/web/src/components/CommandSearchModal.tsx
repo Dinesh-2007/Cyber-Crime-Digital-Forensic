@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   Activity, ArrowRight, Database, FileClock, FileText, FolderKanban,
-  GitBranch, LayoutDashboard, ListChecks, Search, Settings, ShieldAlert,
+  GitBranch, Layers, LayoutDashboard, ListChecks, Search, Settings, ShieldAlert,
   UsersRound, X,
 } from 'lucide-react'
 import { api } from '../api'
@@ -79,6 +79,7 @@ export function CommandSearchModal({
       base.push(
         { label: 'Case overview', section: 'Active case', to: `/cases/${activeCaseId}`, icon: FolderKanban },
         { label: 'Evidence vault', section: 'Active case', to: `/cases/${activeCaseId}/evidence`, icon: Database },
+        { label: 'Schema & mapping', section: 'Active case', to: `/cases/${activeCaseId}/schemas`, icon: Layers },
         { label: 'Processing jobs', section: 'Active case', to: `/cases/${activeCaseId}/processing`, icon: Activity },
         { label: 'Entities explorer', section: 'Active case', to: `/cases/${activeCaseId}/entities`, icon: UsersRound },
         { label: 'Relationship graph', section: 'Active case', to: `/cases/${activeCaseId}/graph`, icon: GitBranch },
@@ -186,6 +187,11 @@ export function CommandSearchModal({
                           {hit.evidence_filename} · {hit.source_reference}
                         </b>
                         <small className="cmd-snippet">{hit.text.slice(0, 120)}</small>
+                        {hit.matched_unknown_fields && Object.keys(hit.matched_unknown_fields).length > 0 && (
+                          <small className="cmd-unknown-hit mono">
+                            Unknown fields: {Object.entries(hit.matched_unknown_fields).slice(0, 3).map(([k, v]) => `${k}=${String(v)}`).join(' · ')}
+                          </small>
+                        )}
                       </span>
                       <ArrowRight size={14} className="cmd-arrow" />
                     </button>

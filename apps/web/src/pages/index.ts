@@ -1,5 +1,6 @@
 export { DashboardPage, CaseListPage, CreateCasePage, CaseOverviewPage } from './dashboard'
 export { EvidencePage, UploadPage, EvidenceViewerPage, ProcessingPage } from './evidence'
+export { SchemasPage } from './schemas'
 export { EntityPage, EntityDetailPage, GraphPage, TimelinePage, FindingsPage } from './analysis'
 export { CopilotPage } from './copilot'
 export { ReportsPage, ReportViewerPage, EvaluationPage, SettingsPage } from './reports'

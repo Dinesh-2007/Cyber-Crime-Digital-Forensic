@@ -1,0 +1,5 @@
+event_ts,src_ip,user_email,txn_ref,status
+2026-01-10T08:15:00Z,192.0.2.10,alice.dev@cybertrace.test,TXN-P1-1001,COMPLETED
+2026-01-10T08:17:30+05:30,198.51.100.20,bob.ops@cybertrace.test,TXN-P1-1002,FAILED
+2026-01-10T08:20:00Z,203.0.113.30,carol.fin@cybertrace.test,TXN-P1-1003,PENDING
+2026-01-10T08:22:00Z,192.0.2.10,alice.dev@cybertrace.test,TXN-P1-1004,COMPLETED

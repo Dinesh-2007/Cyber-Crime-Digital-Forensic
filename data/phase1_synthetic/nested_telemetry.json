@@ -1,0 +1,108 @@
+{
+  "schema_meta": {
+    "source_system": "siem-collector-v3",
+    "export_region": "ap-south-1"
+  },
+  "events": [
+    {
+      "event_id": "EVT-JSON-001",
+      "timing": {
+        "observed_utc": "2026-03-05T09:10:00Z",
+        "tz": "Asia/Kolkata"
+      },
+      "actor": {
+        "identity": {
+          "person_name": "Vikram Rao",
+          "username": "vrao_admin",
+          "user_id": "UID-4401",
+          "email": "vrao@enterprise.example",
+          "phone": "+91 98200 12345"
+        },
+        "device": {
+          "device_id": "DEV-MBP-44",
+          "hostname": "mbp-vrao.corp.example",
+          "hardware": {
+            "mac_address": "11:22:33:44:55:66"
+          }
+        }
+      },
+      "network": {
+        "source": {
+          "ip": "198.51.100.77",
+          "port": 54211
+        },
+        "destination": {
+          "ip": "203.0.113.199",
+          "domain": "exfil.bad.example",
+          "url": "https://exfil.bad.example/upload?k=1"
+        }
+      },
+      "geo": {
+        "coordinates": {
+          "lat": 19.076,
+          "lng": 72.8777
+        },
+        "city": "Mumbai",
+        "country": "IN"
+      },
+      "artifact": {
+        "filename": "secrets.tar",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "custom_extensions": {
+        "risk_band": "CRITICAL",
+        "sensor_cluster": "edge-gw-09"
+      }
+    },
+    {
+      "event_id": "EVT-JSON-002",
+      "timing": {
+        "observed_utc": "2026-03-05T09:15:30Z",
+        "tz": "UTC"
+      },
+      "actor": {
+        "identity": {
+          "person_name": "Neha Patel",
+          "username": "npatel",
+          "user_id": "UID-4402",
+          "email": "npatel@enterprise.example",
+          "phone": "+91 98200 67890"
+        },
+        "device": {
+          "device_id": "DEV-WIN-88",
+          "hostname": "win-npatel.corp.example",
+          "hardware": {
+            "mac_address": "22:33:44:55:66:77"
+          }
+        }
+      },
+      "network": {
+        "source": {
+          "ip": "192.0.2.88",
+          "port": 51100
+        },
+        "destination": {
+          "ip": "203.0.113.200",
+          "domain": "billing.corp.example",
+          "url": "https://billing.corp.example/invoice"
+        }
+      },
+      "geo": {
+        "coordinates": {
+          "lat": 28.6139,
+          "lng": 77.209
+        },
+        "city": "Delhi",
+        "country": "IN"
+      },
+      "artifact": {
+        "filename": "invoice_q1.pdf",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "custom_extensions": {
+        "risk_band": "LOW",
+        "sensor_cluster": "edge-gw-02"
+      }
+    }
+  ]
+}

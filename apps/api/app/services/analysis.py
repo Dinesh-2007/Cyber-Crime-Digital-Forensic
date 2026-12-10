@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import datetime, timezone
 from itertools import combinations
 
 from sqlalchemy.orm import Session
@@ -10,10 +11,17 @@ from app.models import (
     EvidenceChunk,
     Finding,
     FindingSupport,
+    InvestigationEvent,
     Relationship,
     RelationshipSupport,
     ReportFinding,
 )
+
+
+def _utc_or_none(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def _source_label(chunk: EvidenceChunk, evidence: Evidence) -> str:
@@ -60,14 +68,24 @@ def rebuild_case_analysis(db: Session, case_id: str) -> None:
         chunk_occurrences[occurrence.chunk_id].append(occurrence)
         all_occurrences.append(occurrence)
 
+    chunk_event_map: dict[str, str] = {
+        event.chunk_id: event.id
+        for event in db.query(InvestigationEvent).filter(InvestigationEvent.case_id == case_id).all()
+        if event.chunk_id
+    }
+
+    entities_by_id = {item.id: item for item in db.query(CanonicalEntity).filter(CanonicalEntity.case_id == case_id).all()}
+
     # An exact edge exists only for identifiers co-located in a source chunk.
     relationships_by_key: dict[tuple[str, str], Relationship] = {}
+    relationship_support_counts: dict[str, int] = defaultdict(int)
     for chunk, evidence in chunks:
         occurrences = chunk_occurrences.get(chunk.id, [])
         by_entity = {item.entity_id: item for item in occurrences}
+        chunk_observed = _utc_or_none(chunk.observed_at)
         for left_id, right_id in combinations(sorted(by_entity), 2):
-            left = db.get(CanonicalEntity, left_id)
-            right = db.get(CanonicalEntity, right_id)
+            left = entities_by_id.get(left_id) or db.get(CanonicalEntity, left_id)
+            right = entities_by_id.get(right_id) or db.get(CanonicalEntity, right_id)
             if not left or not right:
                 continue
             relationship = relationships_by_key.get((left_id, right_id))
@@ -81,22 +99,33 @@ def rebuild_case_analysis(db: Session, case_id: str) -> None:
                     confidence=None,
                     rule_id="R_EXACT_RECORD_CO_OCCURRENCE",
                     explanation=f"Both identifiers occur in a source record ({evidence.original_filename}, {_source_label(chunk, evidence)}).",
+                    support_count=0,
+                    evidence_id=evidence.id,
+                    first_seen_at=chunk_observed,
+                    last_seen_at=chunk_observed,
                 )
                 db.add(relationship)
                 db.flush()
                 relationships_by_key[(left_id, right_id)] = relationship
+            elif chunk_observed is not None:
+                first_seen = _utc_or_none(relationship.first_seen_at)
+                last_seen = _utc_or_none(relationship.last_seen_at)
+                relationship.first_seen_at = chunk_observed if first_seen is None or chunk_observed < first_seen else first_seen
+                relationship.last_seen_at = chunk_observed if last_seen is None or chunk_observed > last_seen else last_seen
+
+            relationship_support_counts[relationship.id] += 1
+            relationship.support_count = relationship_support_counts[relationship.id]
             db.add(
                 RelationshipSupport(
                     relationship_id=relationship.id,
                     evidence_id=evidence.id,
                     chunk_id=chunk.id,
                     occurrence_id=by_entity[left_id].id,
+                    event_id=chunk_event_map.get(chunk.id),
                     reason=f"The source record contains {left.display_value} and {right.display_value}.",
                 )
             )
     db.flush()
-
-    entities_by_id = {item.id: item for item in db.query(CanonicalEntity).filter(CanonicalEntity.case_id == case_id).all()}
 
     def add_finding(
         rule_id: str,
@@ -157,6 +186,17 @@ def rebuild_case_analysis(db: Session, case_id: str) -> None:
         occurrences_by_entity[occurrence.entity_id].append(occurrence)
         occurrences_by_chunk[occurrence.chunk_id].append(occurrence)
 
+    reused_high_signal_types = {
+        "UPI_ID",
+        "BANK_ACCOUNT",
+        "PAYMENT_REFERENCE",
+        "MAC_ADDRESS",
+        "IMEI",
+        "IMSI",
+        "DEVICE_ID",
+        "FILE_HASH",
+    }
+
     for entity_id, occurrences in occurrences_by_entity.items():
         entity = entities_by_id.get(entity_id)
         if not entity:
@@ -190,6 +230,15 @@ def rebuild_case_analysis(db: Session, case_id: str) -> None:
                 f"Transaction ID {entity.display_value} appears in {len(source_ids)} distinct evidence files.",
                 "HIGH",
                 [(item, "Occurrence of the transaction identifier.") for item in occurrences],
+            )
+        elif entity.entity_type in reused_high_signal_types:
+            add_finding(
+                "R007_REUSED_IDENTIFIER",
+                f"R007:{entity_id}",
+                "Technical or financial identifier appears across evidence",
+                f"The {entity.entity_type.lower()} identifier {entity.display_value} appears in {len(source_ids)} distinct evidence files. Review cited records before attributing ownership.",
+                "MEDIUM",
+                [(item, f"Occurrence of the repeated {entity.entity_type.lower()} identifier.") for item in occurrences],
             )
 
     # A shared IP is highlighted only when the same source record names another entity.
