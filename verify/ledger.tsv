@@ -17,5 +17,4 @@ waived-apps-web-src-pages-reports-tsx	waived	UI presentation/routing/layout glue
 waived-apps-web-src-query-keys-ts	waived	UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	apps/web/src/query-keys.ts	578fed06dbb6f7e7				waived	2026-12-09T16:58:08Z	a40b7ee	
 waived-apps-web-src-types-ts	waived	UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	apps/web/src/types.ts	f0a18ad3a415a7ba				waived	2026-12-09T16:58:08Z	a40b7ee	
 waived-scripts-seed-demo-py	waived	UI presentation/routing/layout glue and demo seed generator covered by Playwright E2E and backend API property checks	scripts/seed_demo.py	76e7ea94b9d7103d				waived	2026-12-09T16:58:08Z	a40b7ee	
-waived-timmy	waived	Untouched reference archive per AGENTS.md/project.md scope	timmy	93294453fe2dd916				waived	2026-12-09T16:58:09Z	a40b7ee	
 waived-apps-web-src-lib-theme-context-ts	waived	React context type definition only	apps/web/src/lib/theme-context.ts	9fb928b20b124158				waived	2026-12-09T16:58:37Z	a40b7ee	

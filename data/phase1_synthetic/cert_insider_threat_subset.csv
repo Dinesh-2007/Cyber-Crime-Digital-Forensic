@@ -1,0 +1,5 @@
+id,date,user,pc,activity,from,to,filename,url,content
+{CERT-001},2026-03-11T08:05:00Z,ACM0042,PC-1042,Logon,,,,,Interactive logon on PC-1042
+{CERT-002},2026-03-11T08:42:00Z,ACM0042,PC-1042,File,,,D:\classified\payroll_q1.xlsx,,Copied payroll_q1.xlsx to USB
+{CERT-003},2026-03-11T09:10:00Z,ACM0042,PC-1042,Email,acm0042@corp.example,external.drop@rival.example,payroll_q1.xlsx,,Sent quarterly spreadsheet externally
+{CERT-004},2026-03-11T09:15:00Z,ACM0042,PC-1042,Http,,,,https://upload.rival.example/drop,HTTP POST upload from PC-1042

@@ -4,16 +4,17 @@ import { Link, useParams } from 'react-router-dom'
 import cytoscape, { type Core } from 'cytoscape'
 import {
   AlertTriangle, ArrowRight, CalendarDays, Check, ChevronDown, CircleHelp, Clock3,
-  Crosshair, Download, Filter, Focus, GitBranch, ImageDown, List, Minus, Plus,
-  RotateCcw, Search, ShieldAlert, X,
+  Crosshair, Download, Filter, Focus, GitBranch, ImageDown, List, MapPin, Minus, Plus,
+  PlusCircle, RotateCcw, Search, ShieldAlert, ShieldCheck, Tag, UserCheck, X,
 } from 'lucide-react'
-import { api } from '../api'
+import { ApiError, api } from '../api'
 import { qk } from '../query-keys'
 import { useTheme } from '../lib/theme-context'
 import {
-  ENTITY_TYPES, entityColor, entityLabel, formatDate, hasMissingTimezoneWarning,
+  ENTITY_CATEGORIES, ENTITY_TYPES, entityColor, entityLabel, formatDate, hasMissingTimezoneWarning,
 } from '../lib/format'
-import type { Entity, Finding, TimelineEvent } from '../types'
+import type { EntityExplorerFilters, EntityExplorerItem, Finding, InvestigationEventRecord, TimelineEvent } from '../types'
+import { EntityFilterWorkspace } from '../components/EntityFilterWorkspace'
 import { SplitPane } from '../components/SplitPane'
 import {
   Card, EmptyBlock, ErrorBlock, HighlightedSourceSnippet, LoadingBlock, Metric,
@@ -25,49 +26,141 @@ type GraphLayoutName = 'cose' | 'breadthfirst' | 'circle' | 'grid'
 
 export function EntityPage() {
   const { caseId = '' } = useParams()
-  const [type, setType] = useState('ALL')
-  const [search, setSearch] = useState('')
+  const client = useQueryClient()
+  const [filters, setFilters] = useState<EntityExplorerFilters>({
+    categories: [],
+    subcategories: [],
+    record_kind: 'ALL',
+    evidence_ids: [],
+    datasets: [],
+    date_from: '',
+    date_to: '',
+    validation_statuses: [],
+    mapping_statuses: [],
+    extraction_methods: [],
+    connectivity: 'ALL',
+    match_mode: 'PARTIAL',
+    search: '',
+    suspicious: 'ALL',
+    sort_by: 'occurrences',
+    sort_dir: 'desc',
+    page: 1,
+    page_size: 50,
+  })
   const [viewMode, setViewMode] = useState<ViewMode>('normalized')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [showCustomTypeForm, setShowCustomTypeForm] = useState(false)
+  const [customCode, setCustomCode] = useState('')
+  const [customDisplay, setCustomDisplay] = useState('')
+  const [customCategory, setCustomCategory] = useState('Custom')
+  const [customDesc, setCustomDesc] = useState('')
+  const [customNormalizer, setCustomNormalizer] = useState('namespaced_id')
+  const [customError, setCustomError] = useState('')
 
-  const query = useQuery({
-    queryKey: qk.entities(caseId, { type, search }),
-    queryFn: () => api.entities(caseId, { entity_type: type, search, page: 1, page_size: 100 }),
+  const facetsQuery = useQuery({
+    queryKey: qk.entityFacets(caseId, filters.record_kind || 'ALL'),
+    queryFn: () => api.entityFacets(caseId, filters.record_kind || 'ALL'),
+    enabled: Boolean(caseId),
   })
 
-  const entitiesList = query.data ?? []
-  const activeEntity: Entity | undefined =
-    entitiesList.find((item) => item.id === selectedId) ?? entitiesList[0]
+  const explorerQuery = useQuery({
+    queryKey: qk.entityExplorer(caseId, filters),
+    queryFn: () => api.entityExplorer(caseId, filters),
+    enabled: Boolean(caseId),
+  })
+
+  const createCustomType = useMutation({
+    mutationFn: () =>
+      api.createEntityType(
+        {
+          code: customCode.trim(),
+          display_name: customDisplay.trim() || undefined,
+          category: customCategory,
+          description: customDesc.trim(),
+          normalizer_key: customNormalizer,
+        },
+        caseId,
+      ),
+    onSuccess: (created) => {
+      setCustomCode('')
+      setCustomDisplay('')
+      setCustomDesc('')
+      setCustomError('')
+      setShowCustomTypeForm(false)
+      client.invalidateQueries({ queryKey: ['entity-types'] })
+      client.invalidateQueries({ queryKey: ['entity-facets', caseId] })
+      setFilters((prev) => ({ ...prev, subcategories: [created.code], page: 1 }))
+    },
+    onError: (err) => {
+      setCustomError(err instanceof ApiError ? err.message : 'Failed to register custom entity type.')
+    },
+  })
+
+  const itemsList = explorerQuery.data?.data ?? []
+  const meta = explorerQuery.data?.meta
+  const activeItem: EntityExplorerItem | undefined =
+    itemsList.find((item) => item.id === selectedId) ?? itemsList[0]
 
   const occurrences = useQuery({
-    queryKey: activeEntity ? qk.occurrences(caseId, activeEntity.id) : ['occurrences', caseId, 'none'],
-    queryFn: () => api.occurrences(caseId, activeEntity!.id),
-    enabled: Boolean(activeEntity),
+    queryKey: activeItem?.entity_id ? qk.occurrences(caseId, activeItem.entity_id) : ['occurrences', caseId, 'none'],
+    queryFn: () => api.occurrences(caseId, activeItem!.entity_id!),
+    enabled: Boolean(activeItem?.entity_id),
   })
 
   const leftPanel = (
     <Card className="table-card">
-      <div className="entity-tabs" role="tablist" aria-label="Entity type">
-        {ENTITY_TYPES.map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={type === item}
-            className={type === item ? 'selected' : ''}
-            onClick={() => setType(item)}
-          >
-            {item === 'ALL' ? 'All entities' : entityLabel(item)}
-          </button>
-        ))}
-      </div>
+      <EntityFilterWorkspace
+        facets={facetsQuery.data}
+        filters={filters}
+        onChange={setFilters}
+        counts={meta?.counts ?? facetsQuery.data?.counts}
+      />
 
       <div className="table-toolbar">
         <div className="table-toolbar-title">
-          <b>{entitiesList.length} entities</b>
-          <span>Exact normalization · click row to inspect offsets</span>
+          <b>{meta?.total ?? itemsList.length} matching parameters</b>
+          <span>
+            {meta ? `${meta.counts.entities} entities · ${meta.counts.attributes} attributes` : 'Dynamic hierarchical filtering'}
+          </span>
         </div>
         <div className="filters-row">
+          <label className="filter-control">
+            <span>Sort</span>
+            <select
+              aria-label="Sort parameters"
+              value={filters.sort_by || 'occurrences'}
+              onChange={(e) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  sort_by: e.target.value as EntityExplorerFilters['sort_by'],
+                  page: 1,
+                }))
+              }
+            >
+              <option value="occurrences">Occurrences</option>
+              <option value="value">Value</option>
+              <option value="type">Parameter type</option>
+              <option value="category">Primary category</option>
+              <option value="evidence_count">Evidence files</option>
+              <option value="relationships">Relationships</option>
+              <option value="first_seen">First seen</option>
+              <option value="last_seen">Last seen</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="button button-secondary button-sm"
+            aria-label="Toggle sort direction"
+            onClick={() =>
+              setFilters((prev) => ({
+                ...prev,
+                sort_dir: prev.sort_dir === 'asc' ? 'desc' : 'asc',
+                page: 1,
+              }))
+            }
+          >
+            {filters.sort_dir === 'asc' ? 'Asc ↑' : 'Desc ↓'}
+          </button>
           <div className="segmented-control" role="group" aria-label="Entity display mode">
             <button
               type="button"
@@ -84,88 +177,139 @@ export function EntityPage() {
               Raw + Display
             </button>
           </div>
-          <label className="search-field">
-            <Search size={16} />
-            <input
-              aria-label="Search entities"
-              placeholder="Search entities…"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
         </div>
       </div>
 
-      {query.isLoading ? (
+      {explorerQuery.isLoading ? (
         <LoadingBlock />
-      ) : query.isError ? (
-        <ErrorBlock error={query.error} retry={() => void query.refetch()} />
-      ) : !entitiesList.length ? (
+      ) : explorerQuery.isError ? (
+        <ErrorBlock error={explorerQuery.error} retry={() => void explorerQuery.refetch()} />
+      ) : !itemsList.length ? (
         <EmptyBlock
-          title="No entities found"
-          description={search ? 'Try a different search term.' : 'Entities appear after evidence files are processed.'}
+          title="No matching parameters found"
+          description={
+            filters.search || (filters.categories?.length ?? 0) > 0 || (filters.subcategories?.length ?? 0) > 0
+              ? 'Try clearing or adjusting your active category, parameter, or advanced filters.'
+              : 'Entities and extracted attributes appear after evidence files are processed.'
+          }
         />
       ) : (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>{viewMode === 'raw' ? 'Display / Raw value' : 'Normalized value'}</th>
-                <th>Type</th>
-                <th>Occurrences</th>
-                <th>Files</th>
-                <th>Links</th>
-                <th>First seen</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {entitiesList.map((entity) => {
-                const isSelected = activeEntity?.id === entity.id
-                return (
-                  <tr
-                    key={entity.id}
-                    className={isSelected ? 'row-selected' : ''}
-                    onClick={() => setSelectedId(entity.id)}
-                  >
-                    <td>
-                      <Link
-                        className="entity-value-link"
-                        to={`/cases/${caseId}/entities/${entity.id}`}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        {viewMode === 'raw' ? entity.display_value : entity.canonical_value}
-                      </Link>
-                      {viewMode === 'raw' && entity.display_value !== entity.canonical_value && (
-                        <small className="entity-subvalue mono">→ {entity.canonical_value}</small>
-                      )}
-                    </td>
-                    <td>
-                      <span className={`entity-type-label type-${entity.entity_type.toLowerCase()}`}>
-                        <i />
-                        {entityLabel(entity.entity_type)}
-                      </span>
-                    </td>
-                    <td className="mono">{entity.occurrence_count}</td>
-                    <td className="mono">{entity.evidence_count}</td>
-                    <td className="mono">{entity.relationship_count}</td>
-                    <td>{formatDate(entity.first_seen_at, true)}</td>
-                    <td>
-                      <Link
-                        className="icon-button table-icon"
-                        aria-label={`Open ${entity.canonical_value}`}
-                        to={`/cases/${caseId}/entities/${entity.id}`}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <ArrowRight size={15} />
-                      </Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>{viewMode === 'raw' ? 'Display / Raw value' : 'Normalized value'}</th>
+                  <th>Kind &amp; category</th>
+                  <th>Parameter type</th>
+                  <th>Occurrences</th>
+                  <th>Files</th>
+                  <th>Links</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {itemsList.map((item) => {
+                  const isSelected = activeItem?.id === item.id
+                  const displayMain = viewMode === 'raw' ? item.display_value : item.canonical_value
+                  return (
+                    <tr
+                      key={item.id}
+                      className={isSelected ? 'row-selected' : ''}
+                      onClick={() => setSelectedId(item.id)}
+                    >
+                      <td className="schema-cell-wrap">
+                        {item.entity_id ? (
+                          <Link
+                            className="entity-value-link"
+                            to={`/cases/${caseId}/entities/${item.entity_id}`}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {displayMain}
+                          </Link>
+                        ) : (
+                          <span className="mono">{displayMain}</span>
+                        )}
+                        {viewMode === 'raw' && item.display_value !== item.canonical_value && (
+                          <small className="entity-subvalue mono">→ {item.canonical_value}</small>
+                        )}
+                        <div className="field-micro-badges">
+                          {item.dataset && <span className="micro-badge">{item.dataset}</span>}
+                          {item.is_suspicious && <span className="micro-badge suspicious-badge">Suspicious</span>}
+                          {item.is_unknown_field && <span className="micro-badge">Unknown field</span>}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="evidence-type-stack">
+                          <span className={`record-kind-pill kind-${item.record_kind.toLowerCase()}`}>
+                            {item.record_kind === 'ENTITY' ? 'Entity' : 'Attribute'}
+                          </span>
+                          <small className="muted">{item.primary_category_label}</small>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`entity-type-label type-${item.subcategory.toLowerCase()}`}>
+                          <i style={{ backgroundColor: entityColor(item.subcategory, item.primary_category_label) }} />
+                          {entityLabel(item.subcategory)}
+                        </span>
+                      </td>
+                      <td className="mono">{item.occurrence_count}</td>
+                      <td className="mono">{item.evidence_count}</td>
+                      <td className="mono">{item.relationship_count}</td>
+                      <td>
+                        {item.entity_id ? (
+                          <Link
+                            className="icon-button table-icon"
+                            aria-label={`Open ${item.canonical_value}`}
+                            to={`/cases/${caseId}/entities/${item.entity_id}`}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <ArrowRight size={15} />
+                          </Link>
+                        ) : item.evidence_id ? (
+                          <Link
+                            className="icon-button table-icon"
+                            aria-label={`Open source ${item.evidence_filename || item.value}`}
+                            to={`/cases/${caseId}/evidence/${item.evidence_id}${item.chunk_id ? `#${item.chunk_id}` : ''}`}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <ArrowRight size={15} />
+                          </Link>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {meta && (meta.total_pages > 1 || meta.total > 0) && (
+            <div className="explorer-pagination" aria-label="Pagination">
+              <span className="muted small">
+                Showing page <b>{meta.page}</b> of <b>{Math.max(1, meta.total_pages)}</b> ({meta.total} total)
+              </span>
+              <div className="pagination-controls">
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  disabled={meta.page <= 1}
+                  onClick={() => setFilters((prev) => ({ ...prev, page: Math.max(1, (prev.page || 1) - 1) }))}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  disabled={meta.page >= meta.total_pages}
+                  onClick={() => setFilters((prev) => ({ ...prev, page: (prev.page || 1) + 1 }))}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </Card>
   )
@@ -174,65 +318,100 @@ export function EntityPage() {
     <Card className="entity-inspector-card">
       <SectionHeading
         title="Entity provenance inspector"
-        subtitle="Raw value, normalized value, and exact character-offset highlights"
+        subtitle="Raw value, normalized value, category, and exact character-offset highlights"
       />
-      {!activeEntity ? (
-        <p className="muted small">Select an entity row to inspect source occurrences and character offsets.</p>
+      {!activeItem ? (
+        <p className="muted small">Select a row to inspect provenance, source occurrences, and character offsets.</p>
       ) : (
         <div className="entity-inspector-body">
           <div className="inspector-badge-row">
-            <span className={`entity-type-label type-${activeEntity.entity_type.toLowerCase()}`}>
-              <i />
-              {entityLabel(activeEntity.entity_type)}
+            <span className={`record-kind-pill kind-${activeItem.record_kind.toLowerCase()}`}>
+              {activeItem.record_kind === 'ENTITY' ? 'Correlatable Entity' : 'Attribute / Custom'}
             </span>
-            <span className="mono-chip">{activeEntity.normalization_version || 'v1'}</span>
+            <span className={`entity-type-label type-${activeItem.subcategory.toLowerCase()}`}>
+              <i style={{ backgroundColor: entityColor(activeItem.subcategory, activeItem.primary_category_label) }} />
+              {entityLabel(activeItem.subcategory)}
+            </span>
+            <span className="type-badge">{activeItem.primary_category_label}</span>
+            {activeItem.is_suspicious && <span className="status-pill status-high">Suspicious</span>}
           </div>
 
           <div className="inspector-field">
             <small>Normalized value</small>
-            <b className="mono break-all">{activeEntity.canonical_value}</b>
+            <b className="mono break-all">{activeItem.canonical_value}</b>
           </div>
           <div className="inspector-field">
             <small>Display value</small>
-            <span className="mono break-all">{activeEntity.display_value}</span>
+            <span className="mono break-all">{activeItem.display_value}</span>
           </div>
 
           <div className="inspector-mini-grid">
-            <div><small>Occurrences</small><b>{activeEntity.occurrence_count}</b></div>
-            <div><small>Evidence files</small><b>{activeEntity.evidence_count}</b></div>
-            <div><small>Relationships</small><b>{activeEntity.relationship_count}</b></div>
+            <div><small>Occurrences</small><b>{activeItem.occurrence_count}</b></div>
+            <div><small>Evidence files</small><b>{activeItem.evidence_count}</b></div>
+            <div><small>Relationships</small><b>{activeItem.relationship_count}</b></div>
+            <div><small>Validation</small><b>{activeItem.validation_status}</b></div>
+            <div><small>Mapping</small><b>{activeItem.mapping_status}</b></div>
+            <div><small>Method</small><b>{activeItem.extraction_method || '—'}</b></div>
           </div>
 
-          <div className="inspector-occurrences">
-            <h4>Source snippet & exact offsets</h4>
-            {occurrences.isLoading ? (
-              <LoadingBlock label="Loading occurrences…" />
-            ) : occurrences.isError ? (
-              <ErrorBlock error={occurrences.error} />
-            ) : !occurrences.data?.length ? (
-              <p className="muted small">No source occurrences available.</p>
-            ) : (
-              occurrences.data.slice(0, 6).map((occ) => (
-                <article className="occurrence-card" key={occ.id}>
-                  <div className="occurrence-top">
-                    <span className="mono-chip" title="Extracted raw string">Raw: {occ.raw_value}</span>
-                    <span className="source-pointer">{occ.source_reference}</span>
-                    <SourceLink caseId={caseId} evidenceId={occ.evidence_id} chunkId={occ.chunk_id}>
-                      {occ.evidence_filename}
-                    </SourceLink>
-                  </div>
-                  <HighlightedSourceSnippet text={occ.source_text} charStart={occ.char_start} charEnd={occ.char_end} />
-                  <small>
-                    Offsets {occ.char_start ?? '—'}–{occ.char_end ?? '—'} · {occ.extraction_method} ({occ.extraction_rule})
-                  </small>
-                </article>
-              ))
-            )}
-          </div>
+          {activeItem.record_kind === 'ATTRIBUTE' && (
+            <div className="attribute-provenance-box">
+              <div className="metadata-row">
+                <span>Source field path</span>
+                <code className="mono">{activeItem.source_field_path || activeItem.subcategory}</code>
+              </div>
+              {activeItem.dataset && (
+                <div className="metadata-row">
+                  <span>Dataset</span>
+                  <b>{activeItem.dataset}</b>
+                </div>
+              )}
+              {activeItem.evidence_id && (
+                <div className="metadata-row">
+                  <span>Source evidence</span>
+                  <SourceLink caseId={caseId} evidenceId={activeItem.evidence_id} chunkId={activeItem.chunk_id}>
+                    {activeItem.evidence_filename || 'Open source record'}
+                  </SourceLink>
+                </div>
+              )}
+            </div>
+          )}
 
-          <Link className="button button-secondary button-full" to={`/cases/${caseId}/entities/${activeEntity.id}`}>
-            Open full entity detail <ArrowRight size={14} />
-          </Link>
+          {activeItem.entity_id && (
+            <>
+              <div className="inspector-occurrences">
+                <h4>Source snippet &amp; exact offsets</h4>
+                {occurrences.isLoading ? (
+                  <LoadingBlock label="Loading occurrences…" />
+                ) : occurrences.isError ? (
+                  <ErrorBlock error={occurrences.error} />
+                ) : !occurrences.data?.length ? (
+                  <p className="muted small">No source occurrences available.</p>
+                ) : (
+                  occurrences.data.slice(0, 6).map((occ) => (
+                    <article className="occurrence-card" key={occ.id}>
+                      <div className="occurrence-top">
+                        <span className="mono-chip" title="Extracted raw string">Raw: {occ.raw_value}</span>
+                        {occ.canonical_field && <span className="type-badge">{occ.canonical_field}</span>}
+                        <span className="source-pointer">{occ.source_reference}</span>
+                        <SourceLink caseId={caseId} evidenceId={occ.evidence_id} chunkId={occ.chunk_id}>
+                          {occ.evidence_filename}
+                        </SourceLink>
+                      </div>
+                      <HighlightedSourceSnippet text={occ.source_text} charStart={occ.char_start} charEnd={occ.char_end} />
+                      <small>
+                        Offsets {occ.char_start ?? '—'}–{occ.char_end ?? '—'} · {occ.extraction_method} ({occ.extraction_rule})
+                      </small>
+                    </article>
+                  ))
+                )}
+              </div>
+
+              <Link className="button button-secondary button-full" to={`/cases/${caseId}/entities/${activeItem.entity_id}`}>
+                Open full entity detail <ArrowRight size={14} />
+              </Link>
+            </>
+          )}
         </div>
       )}
     </Card>
@@ -243,13 +422,102 @@ export function EntityPage() {
       <PageTitle
         eyebrow="CASE ANALYSIS"
         title="Extracted entities"
-        subtitle="Normalized identifiers with raw values and every occurrence highlighted at exact source offsets."
+        subtitle="Normalized identifiers across Identity, Communication, Device & Network, Financial, Location, Digital Artifacts, and custom types."
         action={
-          <Link className="button button-secondary" to={`/cases/${caseId}/graph`}>
-            <GitBranch size={15} /> View in graph
-          </Link>
+          <>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setShowCustomTypeForm((v) => !v)}
+            >
+              <PlusCircle size={15} /> {showCustomTypeForm ? 'Hide custom type' : 'Register custom type'}
+            </button>
+            <Link className="button button-secondary" to={`/cases/${caseId}/graph`}>
+              <GitBranch size={15} /> View in graph
+            </Link>
+          </>
         }
       />
+
+      {showCustomTypeForm && (
+        <Card className="custom-entity-type-card">
+          <SectionHeading
+            title="Register custom entity type"
+            subtitle="Extend the case entity registry dynamically without database schema migrations."
+            action={
+              <button type="button" className="icon-button" aria-label="Close custom type form" onClick={() => setShowCustomTypeForm(false)}>
+                <X size={15} />
+              </button>
+            }
+          />
+          {customError && <div className="inline-alert danger" role="alert">{customError}</div>}
+          <form
+            className="custom-type-form-grid"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!customCode.trim()) return
+              createCustomType.mutate()
+            }}
+          >
+            <label>
+              Type code <b>*</b>
+              <input
+                required
+                placeholder="e.g. CRYPTO_WALLET, TICKET_ID"
+                value={customCode}
+                onChange={(e) => setCustomCode(e.target.value)}
+              />
+            </label>
+            <label>
+              Display name
+              <input
+                placeholder="e.g. Crypto Wallet Address"
+                value={customDisplay}
+                onChange={(e) => setCustomDisplay(e.target.value)}
+              />
+            </label>
+            <label>
+              Category
+              <select value={customCategory} onChange={(e) => setCustomCategory(e.target.value)}>
+                {ENTITY_CATEGORIES.filter((c) => c !== 'ALL').map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Normalizer key
+              <select value={customNormalizer} onChange={(e) => setCustomNormalizer(e.target.value)}>
+                <option value="namespaced_id">Namespaced ID</option>
+                <option value="text_label">Text label</option>
+                <option value="email">Email</option>
+                <option value="phone">Phone</option>
+                <option value="ip">IP address</option>
+                <option value="url">URL</option>
+                <option value="domain">Domain</option>
+                <option value="file_hash">File hash</option>
+              </select>
+            </label>
+            <label className="field-wide">
+              Description
+              <input
+                placeholder="Describe what this custom entity represents…"
+                value={customDesc}
+                onChange={(e) => setCustomDesc(e.target.value)}
+              />
+            </label>
+            <div className="field-wide override-editor-actions">
+              <button
+                type="submit"
+                className="button button-primary button-sm"
+                disabled={!customCode.trim() || createCustomType.isPending}
+              >
+                <PlusCircle size={14} /> {createCustomType.isPending ? 'Registering…' : 'Create entity type'}
+              </button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       <SplitPane left={leftPanel} right={rightInspector} initialLeftPct={60} />
     </>
   )
@@ -257,6 +525,7 @@ export function EntityPage() {
 
 export function EntityDetailPage() {
   const { caseId = '', entityId = '' } = useParams()
+  const client = useQueryClient()
   const entity = useQuery({ queryKey: qk.entity(caseId, entityId), queryFn: () => api.entity(caseId, entityId) })
   const occurrences = useQuery({ queryKey: qk.occurrences(caseId, entityId), queryFn: () => api.occurrences(caseId, entityId) })
   const relationships = useQuery({
@@ -267,74 +536,394 @@ export function EntityDetailPage() {
     },
   })
 
+  // Identity alias creation state
+  const [showAliasForm, setShowAliasForm] = useState(false)
+  const [aliasValue, setAliasValue] = useState('')
+  const [aliasType, setAliasType] = useState('ALIAS')
+  const [linkBasis, setLinkBasis] = useState('EXPLICIT_DOCUMENT_LINK')
+  const [aliasConfidence, setAliasConfidence] = useState('0.9')
+  const [aliasStatus, setAliasStatus] = useState<'UNVERIFIED' | 'VERIFIED'>('UNVERIFIED')
+  const [aliasExplanation, setAliasExplanation] = useState('')
+  const [aliasError, setAliasError] = useState('')
+
+  const createAlias = useMutation({
+    mutationFn: () =>
+      api.createIdentityAlias(caseId, {
+        primary_entity_id: entityId,
+        alias_value: aliasValue.trim(),
+        alias_type: aliasType,
+        link_basis: linkBasis,
+        explanation: aliasExplanation.trim(),
+        verification_status: aliasStatus,
+        confidence: Number(aliasConfidence) || 0,
+      }),
+    onSuccess: () => {
+      setAliasValue('')
+      setAliasExplanation('')
+      setAliasError('')
+      setShowAliasForm(false)
+      client.invalidateQueries({ queryKey: qk.entity(caseId, entityId) })
+      client.invalidateQueries({ queryKey: ['entities', caseId] })
+    },
+    onError: (err) => {
+      setAliasError(err instanceof ApiError ? err.message : 'Could not create identity alias.')
+    },
+  })
+
+  const verifyAlias = useMutation({
+    mutationFn: ({ aliasId, status }: { aliasId: string; status: 'VERIFIED' | 'REJECTED' | 'UNVERIFIED' }) =>
+      api.verifyIdentityAlias(caseId, aliasId, { verification_status: status }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: qk.entity(caseId, entityId) })
+    },
+  })
+
   if (entity.isLoading) return <LoadingBlock label="Loading entity detail…" />
   if (entity.isError) return <ErrorBlock error={entity.error} retry={() => void entity.refetch()} />
   if (!entity.data) return <LoadingBlock label="Loading entity detail…" />
 
   const item = entity.data
+  const attributes = item.attributes ?? []
+  const aliases = item.aliases ?? []
+  const events = item.events ?? []
+
   return (
     <>
       <div className="breadcrumb-mini">
         <Link to={`/cases/${caseId}/entities`}>Entities</Link>
+        <span>/</span>
+        <span>{item.category || 'Entity'}</span>
         <span>/</span>
         {item.entity_type}
       </div>
       <PageTitle
         eyebrow="ENTITY DETAIL"
         title={item.canonical_value}
-        subtitle={`Canonical ${entityLabel(item.entity_type).toLowerCase()} · ${item.normalization_version || 'normalization v1'}`}
+        subtitle={`Canonical ${entityLabel(item.entity_type).toLowerCase()} · Category: ${item.category || 'Unclassified'} · ${item.normalization_version || 'normalization v1'}`}
+        action={
+          item.confidence != null ? (
+            <span className="mono-chip">Confidence: {Math.round(item.confidence * 100)}%</span>
+          ) : undefined
+        }
       />
-      <div className="metric-grid metric-grid-three">
+      <div className="metric-grid metric-grid-five">
         <div className="metric-card">
-          <div className="metric-head">Entity type</div>
+          <div className="metric-head">Category &amp; Type</div>
           <strong className="metric-string">{entityLabel(item.entity_type)}</strong>
+          <small>{item.category || 'Unclassified'}</small>
         </div>
         <div className="metric-card">
           <div className="metric-head">Occurrences</div>
           <strong>{item.occurrence_count}</strong>
+          <small>{item.evidence_count} evidence files</small>
         </div>
         <div className="metric-card">
-          <div className="metric-head">Evidence files</div>
-          <strong>{item.evidence_count}</strong>
+          <div className="metric-head">Dynamic attributes</div>
+          <strong>{attributes.length}</strong>
+          <small>{attributes.filter((a) => a.is_unknown_field).length} from unknown fields</small>
+        </div>
+        <div className="metric-card">
+          <div className="metric-head">Identity aliases</div>
+          <strong>{aliases.length}</strong>
+          <small>{aliases.filter((a) => a.verification_status === 'VERIFIED').length} verified</small>
+        </div>
+        <div className="metric-card">
+          <div className="metric-head">Event participations</div>
+          <strong>{events.length}</strong>
+          <small>Unified 5W1H records</small>
         </div>
       </div>
 
       <div className="analysis-two-column">
-        <Card className="table-card">
-          <SectionHeading title="Source occurrences" subtitle="Exact character offsets highlighted in source chunks" />
-          {occurrences.isLoading ? (
-            <LoadingBlock />
-          ) : occurrences.isError ? (
-            <ErrorBlock error={occurrences.error} />
-          ) : !occurrences.data?.length ? (
-            <EmptyBlock title="No source occurrences" description="Occurrence records are not available for this entity." />
-          ) : (
-            <div className="occurrence-list">
-              {occurrences.data.map((source) => (
-                <article className="occurrence-card" key={source.id}>
-                  <div className="occurrence-top">
-                    <span className="mono-chip">Raw: {source.raw_value}</span>
-                    <span className="mono-chip">Normalized: {source.normalized_value}</span>
-                    <span className="source-pointer">{source.source_reference}</span>
-                    <SourceLink caseId={caseId} evidenceId={source.evidence_id} chunkId={source.chunk_id}>
-                      {source.evidence_filename}
-                    </SourceLink>
-                  </div>
-                  <HighlightedSourceSnippet
-                    text={source.source_text}
-                    charStart={source.char_start}
-                    charEnd={source.char_end}
-                  />
-                  <small>
-                    Characters {source.char_start ?? '—'}–{source.char_end ?? '—'} · {source.extraction_method} · {source.extraction_rule}
-                  </small>
-                </article>
-              ))}
-            </div>
-          )}
-        </Card>
+        <div className="stacked-cards">
+          <Card className="table-card">
+            <SectionHeading title="Source occurrences" subtitle="Exact character offsets highlighted in source chunks" />
+            {occurrences.isLoading ? (
+              <LoadingBlock />
+            ) : occurrences.isError ? (
+              <ErrorBlock error={occurrences.error} />
+            ) : !occurrences.data?.length ? (
+              <EmptyBlock title="No source occurrences" description="Occurrence records are not available for this entity." />
+            ) : (
+              <div className="occurrence-list">
+                {occurrences.data.map((source) => (
+                  <article className="occurrence-card" key={source.id}>
+                    <div className="occurrence-top">
+                      <span className="mono-chip">Raw: {source.raw_value}</span>
+                      <span className="mono-chip">Normalized: {source.normalized_value}</span>
+                      {source.canonical_field && <span className="type-badge">{source.canonical_field}</span>}
+                      <span className="source-pointer">{source.source_reference}</span>
+                      <SourceLink caseId={caseId} evidenceId={source.evidence_id} chunkId={source.chunk_id}>
+                        {source.evidence_filename}
+                      </SourceLink>
+                    </div>
+                    <HighlightedSourceSnippet
+                      text={source.source_text}
+                      charStart={source.char_start}
+                      charEnd={source.char_end}
+                    />
+                    <small>
+                      Characters {source.char_start ?? '—'}–{source.char_end ?? '—'} · {source.extraction_method} · {source.extraction_rule}
+                    </small>
+                  </article>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="table-card">
+            <SectionHeading
+              title="Dynamic EntityAttributes"
+              subtitle="Mapped properties and preserved unknown-field attributes linked to this entity"
+            />
+            {!attributes.length ? (
+              <EmptyBlock
+                title="No dynamic attributes recorded"
+                description="Additional mapped or unmapped columns associated with this identifier will appear here."
+              />
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Attribute</th>
+                      <th>Value</th>
+                      <th>Source path</th>
+                      <th>Origin</th>
+                      <th>Observed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attributes.map((attr) => (
+                      <tr key={attr.id}>
+                        <td className="mono"><b>{attr.attribute_name}</b></td>
+                        <td className="schema-cell-wrap mono">{attr.attribute_value ?? JSON.stringify(attr.value_json)}</td>
+                        <td className="mono muted">{attr.source_field_path || '—'}</td>
+                        <td>
+                          {attr.is_unknown_field ? (
+                            <span className="status-pill status-review">Unknown field</span>
+                          ) : (
+                            <span className="status-pill status-exact">Mapped</span>
+                          )}
+                        </td>
+                        <td>{formatDate(attr.observed_at, true)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <SectionHeading
+              title="InvestigationEvent participation (WHO · WHEN · WHERE · WHAT · HOW)"
+              subtitle="Unified structured events involving this entity"
+              action={
+                <Link className="text-action" to={`/cases/${caseId}/timeline`}>
+                  Open timeline <ArrowRight size={14} />
+                </Link>
+              }
+            />
+            {!events.length ? (
+              <EmptyBlock
+                title="No unified investigation events"
+                description="Structured events involving this entity will appear here with WHO/WHEN/WHERE/WHAT/HOW context."
+              />
+            ) : (
+              <div className="event-participation-list">
+                {events.map((ev) => (
+                  <article className="event-5w1h-card" key={ev.id}>
+                    <div className="event-5w1h-head">
+                      <b>{ev.title}</b>
+                      <StatusPill value={ev.classification} />
+                      <StatusPill value={ev.verification_status} />
+                      <span className="source-pointer">{ev.source_reference}</span>
+                    </div>
+                    {ev.description && <p className="muted small">{ev.description}</p>}
+                    <div className="event-5w1h-grid">
+                      <div>
+                        <small>WHO (Roles)</small>
+                        <div className="field-micro-badges">
+                          {ev.roles.map((r, idx) => (
+                            <span key={idx} className="mono-chip">
+                              {r.role}{r.source_field ? ` (${r.source_field})` : ''}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <small>WHEN</small>
+                        <span className="mono">
+                          {ev.start_timestamp ? formatDate(ev.start_timestamp, true) : 'Unknown timestamp'}
+                          {ev.original_timezone ? ` (${ev.original_timezone})` : ''}
+                          {ev.duration_seconds != null ? ` · ${ev.duration_seconds}s` : ''}
+                        </span>
+                      </div>
+                      <div>
+                        <small>WHERE</small>
+                        <span>{ev.location_label || 'Unspecified'}</span>
+                      </div>
+                      <div>
+                        <small>WHAT &amp; HOW</small>
+                        <span>
+                          {ev.event_type}
+                          {ev.amount != null ? ` · ${ev.amount} ${ev.currency || ''}` : ''}
+                          {ev.communication_channel ? ` · via ${ev.communication_channel}` : ''}
+                          {ev.status ? ` · ${ev.status}` : ''}
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
 
         <div className="stacked-cards">
+          <Card>
+            <SectionHeading
+              title="Verified IdentityAliases"
+              subtitle="Explicitly documented alias links (no unsafe auto-merge on shared IP/name/device/location)"
+              action={
+                <button
+                  type="button"
+                  className="button button-secondary button-sm"
+                  onClick={() => {
+                    setShowAliasForm((v) => !v)
+                    setAliasError('')
+                  }}
+                >
+                  <UserCheck size={13} /> {showAliasForm ? 'Cancel' : 'Add alias'}
+                </button>
+              }
+            />
+            {showAliasForm && (
+              <form
+                className="alias-create-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!aliasValue.trim()) return
+                  createAlias.mutate()
+                }}
+              >
+                {aliasError && <div className="inline-alert danger" role="alert">{aliasError}</div>}
+                <label>
+                  Alias value <b>*</b>
+                  <input
+                    required
+                    placeholder="e.g. handle@domain or alt_user_42"
+                    value={aliasValue}
+                    onChange={(e) => setAliasValue(e.target.value)}
+                  />
+                </label>
+                <div className="alias-form-row">
+                  <label>
+                    Alias type
+                    <select value={aliasType} onChange={(e) => setAliasType(e.target.value)}>
+                      <option value="ALIAS">Alias</option>
+                      <option value="HANDLE">Handle</option>
+                      <option value="DISPLAY_NAME">Display name</option>
+                      <option value="SECONDARY_ACCOUNT">Secondary account</option>
+                      <option value="PHONE_SIM">Phone / SIM</option>
+                    </select>
+                  </label>
+                  <label>
+                    Link basis
+                    <select value={linkBasis} onChange={(e) => setLinkBasis(e.target.value)}>
+                      <option value="EXPLICIT_DOCUMENT_LINK">Explicit document link</option>
+                      <option value="ACCOUNT_OWNERSHIP_RECORD">Account ownership record</option>
+                      <option value="SIM_REGISTRATION">SIM registration</option>
+                      <option value="MANUAL">Manual investigator link</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="alias-form-row">
+                  <label>
+                    Verification status
+                    <select
+                      value={aliasStatus}
+                      onChange={(e) => setAliasStatus(e.target.value as 'UNVERIFIED' | 'VERIFIED')}
+                    >
+                      <option value="UNVERIFIED">Unverified</option>
+                      <option value="VERIFIED">Verified</option>
+                    </select>
+                  </label>
+                  <label>
+                    Confidence (0–1)
+                    <input
+                      type="number"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={aliasConfidence}
+                      onChange={(e) => setAliasConfidence(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label>
+                  Explanation / source evidence justification
+                  <input
+                    placeholder="Cite evidence record or verification basis…"
+                    value={aliasExplanation}
+                    onChange={(e) => setAliasExplanation(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="button button-primary button-sm button-full"
+                  disabled={!aliasValue.trim() || createAlias.isPending}
+                >
+                  {createAlias.isPending ? 'Saving alias…' : 'Save identity alias'}
+                </button>
+              </form>
+            )}
+            {!aliases.length ? (
+              <p className="muted small">
+                No identity aliases linked yet. Entities are never auto-merged based solely on shared name, IP, device, or location.
+              </p>
+            ) : (
+              <div className="alias-list">
+                {aliases.map((al) => (
+                  <article className="alias-card" key={al.id}>
+                    <div className="alias-card-top">
+                      <b className="mono">{al.alias_value}</b>
+                      <StatusPill value={al.verification_status} />
+                    </div>
+                    <small className="muted">
+                      {al.alias_type} · Basis: {al.link_basis}
+                      {al.confidence != null ? ` · ${Math.round(al.confidence * 100)}%` : ''}
+                    </small>
+                    {al.explanation && <p className="small">{al.explanation}</p>}
+                    <div className="alias-actions">
+                      {al.verification_status !== 'VERIFIED' && (
+                        <button
+                          type="button"
+                          className="button button-secondary button-sm"
+                          disabled={verifyAlias.isPending}
+                          onClick={() => verifyAlias.mutate({ aliasId: al.id, status: 'VERIFIED' })}
+                        >
+                          <Check size={12} /> Verify
+                        </button>
+                      )}
+                      {al.verification_status !== 'REJECTED' && (
+                        <button
+                          type="button"
+                          className="button button-quiet button-sm"
+                          disabled={verifyAlias.isPending}
+                          onClick={() => verifyAlias.mutate({ aliasId: al.id, status: 'REJECTED' })}
+                        >
+                          <X size={12} /> Reject
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </Card>
+
           <Card>
             <SectionHeading title="Related entities" />
             {relationships.isLoading ? (
@@ -353,7 +942,10 @@ export function EntityDetailPage() {
                   return (
                     <div key={relation.id} className="related-entity-row">
                       <Link to={`/cases/${caseId}/entities/${other.id}`}>
-                        <span className={`entity-dot dot-${other.type.toLowerCase()}`} />
+                        <span
+                          className={`entity-dot dot-${other.type.toLowerCase()}`}
+                          style={{ backgroundColor: entityColor(other.type) }}
+                        />
                         {other.value}
                       </Link>
                       <span>{relation.link_type}</span>
@@ -464,12 +1056,23 @@ export function GraphPage() {
     [types, linkType],
   )
   const query = useQuery({ queryKey: qk.graph(caseId, filters), queryFn: () => api.graph(caseId, filters) })
+  const allGraphQuery = useQuery({
+    queryKey: qk.graph(caseId, { link_type: 'ALL' }),
+    queryFn: () => api.graph(caseId, { link_type: 'ALL' }),
+  })
   const occurrences = useQuery({
     queryKey: selectedNode ? qk.occurrences(caseId, selectedNode) : ['occurrences', caseId, 'none'],
     queryFn: () => api.occurrences(caseId, selectedNode!),
     enabled: Boolean(selectedNode),
   })
   const graph = query.data
+
+  const availableTypes = useMemo(() => {
+    const present = new Set<string>(ENTITY_TYPES.filter((t) => t !== 'ALL'))
+    allGraphQuery.data?.nodes.forEach((n) => present.add(n.entity_type))
+    graph?.nodes.forEach((n) => present.add(n.entity_type))
+    return [...present]
+  }, [allGraphQuery.data?.nodes, graph?.nodes])
 
   const runLayout = (cy: Core, name: GraphLayoutName) => {
     const opts =
@@ -493,7 +1096,7 @@ export function GraphPage() {
     graphRef.current?.destroy()
     const elements = [
       ...graph.nodes.map((node) => {
-        const border = entityColor(node.entity_type)
+        const border = entityColor(node.entity_type, node.category)
         return {
           data: {
             id: node.id,
@@ -654,15 +1257,15 @@ export function GraphPage() {
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <div className="filter-section">
+          <div className="filter-section graph-type-filter-scroll">
             <b>Entity type</b>
-            {ENTITY_TYPES.filter((type) => type !== 'ALL').map((type) => (
+            {availableTypes.map((type) => (
               <label className="check-row" key={type}>
                 <input
                   type="checkbox"
                   checked={!types.length || types.includes(type)}
                   onChange={() => {
-                    if (!types.length) setTypes(ENTITY_TYPES.filter((value) => value !== 'ALL' && value !== type))
+                    if (!types.length) setTypes(availableTypes.filter((value) => value !== type))
                     else toggleType(type)
                   }}
                 />
@@ -888,7 +1491,7 @@ export function GraphPage() {
               <div className="inspector-eyebrow">ENTITY DETAILS</div>
               <h3 className="mono break-all">{selectedEntity.canonical_value}</h3>
               <span className={`entity-type-label type-${selectedEntity.entity_type.toLowerCase()}`}>
-                <i />
+                <i style={{ backgroundColor: entityColor(selectedEntity.entity_type, selectedEntity.category) }} />
                 {entityLabel(selectedEntity.entity_type)}
               </span>
               <div className="inspector-stats">
@@ -948,9 +1551,12 @@ export function GraphPage() {
 
 export function TimelinePage() {
   const { caseId = '' } = useParams()
+  const [viewMode, setViewMode] = useState<'timeline' | 'unified'>('timeline')
   const [search, setSearch] = useState('')
   const [evidence, setEvidence] = useState('')
   const [precisionFilter, setPrecisionFilter] = useState<'ALL' | 'EXACT' | 'WARNINGS'>('ALL')
+  const [classificationFilter, setClassificationFilter] = useState('ALL')
+  const [includeUnknownTs, setIncludeUnknownTs] = useState(true)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
 
@@ -964,6 +1570,20 @@ export function TimelinePage() {
     [search, evidence, dateFrom, dateTo],
   )
   const query = useQuery({ queryKey: qk.events(caseId, filters), queryFn: () => api.events(caseId, filters) })
+  const unifiedQuery = useQuery({
+    queryKey: qk.investigationEvents(caseId, {
+      ...filters,
+      classification: classificationFilter,
+      include_unknown_timestamps: includeUnknownTs,
+    }),
+    queryFn: () =>
+      api.investigationEvents(caseId, {
+        ...filters,
+        classification: classificationFilter,
+        include_unknown_timestamps: includeUnknownTs,
+      }),
+    enabled: viewMode === 'unified',
+  })
   const evidenceQuery = useQuery({
     queryKey: qk.evidence(caseId),
     queryFn: () => api.evidence(caseId, { page: 1, page_size: 100 }),
@@ -996,6 +1616,7 @@ export function TimelinePage() {
   const allEvents = query.data ?? []
   const warningCount = allEvents.filter((e) => hasMissingTimezoneWarning(e.timestamp_source, e.timestamp_precision)).length
   const sourceCount = new Set(allEvents.map((e) => e.evidence_id)).size
+  const unifiedEvents = unifiedQuery.data ?? []
 
   const leftTimeline = (
     <div>
@@ -1030,18 +1651,44 @@ export function TimelinePage() {
               ))}
             </select>
           </label>
-          <label className="filter-control">
-            <span>Precision</span>
-            <select
-              aria-label="Filter by timestamp precision"
-              value={precisionFilter}
-              onChange={(event) => setPrecisionFilter(event.target.value as 'ALL' | 'EXACT' | 'WARNINGS')}
-            >
-              <option value="ALL">All timestamps</option>
-              <option value="EXACT">Exact with timezone</option>
-              <option value="WARNINGS">Timezone / date-only warnings</option>
-            </select>
-          </label>
+          {viewMode === 'timeline' ? (
+            <label className="filter-control">
+              <span>Precision</span>
+              <select
+                aria-label="Filter by timestamp precision"
+                value={precisionFilter}
+                onChange={(event) => setPrecisionFilter(event.target.value as 'ALL' | 'EXACT' | 'WARNINGS')}
+              >
+                <option value="ALL">All timestamps</option>
+                <option value="EXACT">Exact with timezone</option>
+                <option value="WARNINGS">Timezone / date-only warnings</option>
+              </select>
+            </label>
+          ) : (
+            <>
+              <label className="filter-control">
+                <span>Classification</span>
+                <select
+                  aria-label="Filter by classification"
+                  value={classificationFilter}
+                  onChange={(event) => setClassificationFilter(event.target.value)}
+                >
+                  <option value="ALL">All</option>
+                  <option value="OBSERVED">Observed</option>
+                  <option value="DERIVED">Derived</option>
+                  <option value="INFERRED">Inferred</option>
+                </select>
+              </label>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={includeUnknownTs}
+                  onChange={(e) => setIncludeUnknownTs(e.target.checked)}
+                />
+                Include unknown timestamps
+              </label>
+            </>
+          )}
           <button
             type="button"
             className="button button-quiet button-sm"
@@ -1049,6 +1696,7 @@ export function TimelinePage() {
               setSearch('')
               setEvidence('')
               setPrecisionFilter('ALL')
+              setClassificationFilter('ALL')
               setDateFrom('')
               setDateTo('')
             }}
@@ -1058,80 +1706,162 @@ export function TimelinePage() {
         </div>
       </Card>
 
-      <div className="timeline-summary">
-        <span><Clock3 size={15} /> {filteredEvents.length} timestamped source records</span>
-        <span>Normalized to UTC and displayed in local timezone</span>
-      </div>
+      {viewMode === 'timeline' ? (
+        <>
+          <div className="timeline-summary">
+            <span><Clock3 size={15} /> {filteredEvents.length} timestamped source records</span>
+            <span>Normalized to UTC and displayed in local timezone</span>
+          </div>
 
-      {query.isLoading ? (
-        <LoadingBlock />
-      ) : query.isError ? (
-        <ErrorBlock error={query.error} retry={() => void query.refetch()} />
-      ) : !filteredEvents.length ? (
-        <Card>
-          <EmptyBlock
-            title="No timestamped events found"
-            description="The timeline uses timestamps extracted from uploaded evidence and does not invent missing times."
-            action={<Link className="button button-primary" to={`/cases/${caseId}/evidence/upload`}>Add evidence</Link>}
-          />
-        </Card>
-      ) : (
-        <div className="timeline-groups">
-          {grouped.map(([day, events]) => (
-            <section className="timeline-day" key={day}>
-              <div className="timeline-day-label">
-                <CalendarDays size={15} />
-                {day}
-                <span>{events.length} events</span>
-              </div>
-              <div className="timeline-track">
-                {events.map((event) => {
-                  const tzWarning = hasMissingTimezoneWarning(event.timestamp_source, event.timestamp_precision)
-                  return (
-                    <article className={`timeline-event ${event.timestamp_precision.toLowerCase()}`} key={event.id}>
-                      <div className="timeline-marker"><Clock3 size={14} /></div>
-                      <div className="timeline-event-card">
-                        <div className="timeline-event-top">
-                          <time>
-                            {new Date(event.event_time).toLocaleTimeString(undefined, {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              timeZoneName: 'short',
-                            })}
-                          </time>
-                          <span className={`precision-badge precision-${event.timestamp_precision.toLowerCase()}`}>
-                            {event.timestamp_precision.replaceAll('_', ' ')}
-                          </span>
-                          {tzWarning && (
-                            <span className="tz-warning-badge">
-                              <AlertTriangle size={11} /> Timezone / precision warning
-                            </span>
-                          )}
-                          <SourceLink caseId={caseId} evidenceId={event.evidence_id} chunkId={event.chunk_id}>
-                            {event.evidence_filename} · {event.source_reference}
-                          </SourceLink>
-                        </div>
-                        <h3>{event.title}</h3>
-                        <p>{event.description}</p>
-                        <small className="mono muted">Original timestamp: {event.timestamp_source || '—'}</small>
-                        {event.entities.length > 0 && (
-                          <div className="entity-chip-list">
-                            {event.entities.map((entity, index) => (
-                              <Link key={`${entity.id}-${index}`} to={`/cases/${caseId}/entities/${entity.id}`} className="entity-chip">
-                                <i className={`dot-${entity.entity_type.toLowerCase()}`} />
-                                {entity.canonical_value}
-                              </Link>
-                            ))}
+          {query.isLoading ? (
+            <LoadingBlock />
+          ) : query.isError ? (
+            <ErrorBlock error={query.error} retry={() => void query.refetch()} />
+          ) : !filteredEvents.length ? (
+            <Card>
+              <EmptyBlock
+                title="No timestamped events found"
+                description="The timeline uses timestamps extracted from uploaded evidence and does not invent missing times."
+                action={<Link className="button button-primary" to={`/cases/${caseId}/evidence/upload`}>Add evidence</Link>}
+              />
+            </Card>
+          ) : (
+            <div className="timeline-groups">
+              {grouped.map(([day, events]) => (
+                <section className="timeline-day" key={day}>
+                  <div className="timeline-day-label">
+                    <CalendarDays size={15} />
+                    {day}
+                    <span>{events.length} events</span>
+                  </div>
+                  <div className="timeline-track">
+                    {events.map((event) => {
+                      const tzWarning = hasMissingTimezoneWarning(event.timestamp_source, event.timestamp_precision)
+                      return (
+                        <article className={`timeline-event ${event.timestamp_precision.toLowerCase()}`} key={event.id}>
+                          <div className="timeline-marker"><Clock3 size={14} /></div>
+                          <div className="timeline-event-card">
+                            <div className="timeline-event-top">
+                              <time>
+                                {new Date(event.event_time).toLocaleTimeString(undefined, {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  timeZoneName: 'short',
+                                })}
+                              </time>
+                              <span className={`precision-badge precision-${event.timestamp_precision.toLowerCase()}`}>
+                                {event.timestamp_precision.replaceAll('_', ' ')}
+                              </span>
+                              {tzWarning && (
+                                <span className="tz-warning-badge">
+                                  <AlertTriangle size={11} /> Timezone / precision warning
+                                </span>
+                              )}
+                              <SourceLink caseId={caseId} evidenceId={event.evidence_id} chunkId={event.chunk_id}>
+                                {event.evidence_filename} · {event.source_reference}
+                              </SourceLink>
+                            </div>
+                            <h3>{event.title}</h3>
+                            <p>{event.description}</p>
+                            <small className="mono muted">Original timestamp: {event.timestamp_source || '—'}</small>
+                            {event.entities.length > 0 && (
+                              <div className="entity-chip-list">
+                                {event.entities.map((entity, index) => (
+                                  <Link key={`${entity.id}-${index}`} to={`/cases/${caseId}/entities/${entity.id}`} className="entity-chip">
+                                    <i className={`dot-${entity.entity_type.toLowerCase()}`} />
+                                    {entity.canonical_value}
+                                  </Link>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </article>
+                      )
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="timeline-summary">
+            <span><ShieldCheck size={15} /> {unifiedEvents.length} unified investigation events (5W1H)</span>
+            <span>Missing fields stay null or explicitly UNKNOWN</span>
+          </div>
+          {unifiedQuery.isLoading ? (
+            <LoadingBlock label="Loading unified investigation events…" />
+          ) : unifiedQuery.isError ? (
+            <ErrorBlock error={unifiedQuery.error} retry={() => void unifiedQuery.refetch()} />
+          ) : !unifiedEvents.length ? (
+            <Card>
+              <EmptyBlock
+                title="No unified investigation events found"
+                description="Structured records and mapped evidence generate InvestigationEvents with WHO/WHEN/WHERE/WHAT/HOW metadata."
+              />
+            </Card>
+          ) : (
+            <div className="event-participation-list">
+              {unifiedEvents.map((ev: InvestigationEventRecord) => (
+                <Card key={ev.id} className="event-5w1h-card">
+                  <div className="event-5w1h-head">
+                    <b>{ev.title}</b>
+                    <StatusPill value={ev.classification} />
+                    <StatusPill value={ev.verification_status} />
+                    <span className="type-badge">{ev.event_category}</span>
+                    <SourceLink caseId={caseId} evidenceId={ev.evidence_id} chunkId={ev.chunk_id}>
+                      {ev.evidence_filename} · {ev.source_reference}
+                    </SourceLink>
+                  </div>
+                  {ev.description && <p className="muted small">{ev.description}</p>}
+                  <div className="event-5w1h-grid">
+                    <div>
+                      <small>WHO</small>
+                      <div>
+                        {ev.who.actor_label && <span className="mono-chip">Actor: {ev.who.actor_label}</span>}
+                        {ev.who.target_label && <span className="mono-chip">Target: {ev.who.target_label}</span>}
+                        {!ev.who.actor_label && !ev.who.target_label && !ev.participants.length && <span className="muted">Unassigned</span>}
                       </div>
-                    </article>
-                  )
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
+                    </div>
+                    <div>
+                      <small>WHEN</small>
+                      <span className="mono">
+                        {ev.when.start_timestamp ? formatDate(ev.when.start_timestamp, true) : 'Unknown timestamp'}
+                        {ev.when.original_timezone ? ` (${ev.when.original_timezone})` : ''}
+                        {ev.when.duration_seconds != null ? ` · ${ev.when.duration_seconds}s` : ''}
+                      </span>
+                    </div>
+                    <div>
+                      <small>WHERE</small>
+                      <span>
+                        <MapPin size={12} /> {ev.where.location_label || 'Unknown'}
+                        {ev.where.latitude != null && ev.where.longitude != null
+                          ? ` (${ev.where.latitude}, ${ev.where.longitude})`
+                          : ''}
+                      </span>
+                    </div>
+                    <div>
+                      <small>WHAT &amp; HOW</small>
+                      <span>
+                        {ev.what.event_type}
+                        {ev.what.amount != null ? ` · ${ev.what.amount} ${ev.what.currency || ''}` : ''}
+                        {ev.how.communication_channel ? ` · ${ev.how.communication_channel}` : ''}
+                        {ev.what.status ? ` · ${ev.what.status}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  {Object.keys(ev.unknown_fields || {}).length > 0 && (
+                    <details className="raw-record-details">
+                      <summary><Tag size={12} /> Preserved unknown fields ({Object.keys(ev.unknown_fields).length})</summary>
+                      <pre>{JSON.stringify(ev.unknown_fields, null, 2)}</pre>
+                    </details>
+                  )}
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   )
@@ -1167,7 +1897,7 @@ export function TimelinePage() {
                 <span className="file-type-mark">{item.file_extension.slice(1).toUpperCase()}</span>
                 <span>
                   <b>{item.original_filename}</b>
-                  <small>{item.event_count} timestamped events</small>
+                  <small>{item.investigation_event_count ?? item.event_count} events</small>
                 </span>
                 <StatusPill value={item.status} />
               </Link>
@@ -1185,11 +1915,29 @@ export function TimelinePage() {
       <PageTitle
         eyebrow="CASE ANALYSIS"
         title="Investigation timeline"
-        subtitle="Events sorted by normalized UTC time with original timestamps, timezone warnings, and source links."
+        subtitle="Events sorted by normalized UTC time with original timestamps, timezone warnings, 5W1H structure, and source links."
+        action={
+          <div className="segmented-control" role="group" aria-label="Timeline view mode">
+            <button
+              type="button"
+              className={viewMode === 'timeline' ? 'active' : ''}
+              onClick={() => setViewMode('timeline')}
+            >
+              Chronological timeline
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'unified' ? 'active' : ''}
+              onClick={() => setViewMode('unified')}
+            >
+              Unified events (5W1H)
+            </button>
+          </div>
+        }
       />
       <div className="metric-grid metric-grid-four">
-        <Metric label="Events in view" value={filteredEvents.length} />
-        <Metric label="Total events" value={allEvents.length} />
+        <Metric label="Events in view" value={viewMode === 'timeline' ? filteredEvents.length : unifiedEvents.length} />
+        <Metric label="Total timeline events" value={allEvents.length} />
         <Metric label="TZ / precision warnings" value={warningCount} />
         <Metric label="Evidence sources" value={sourceCount} />
       </div>

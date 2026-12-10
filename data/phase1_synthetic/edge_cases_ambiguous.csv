@@ -1,0 +1,5 @@
+id,date,person,address,source,target,device,location,code,x_analyst_bucket,x_model_score
+ACC-101,2026-03-10T09:00:00Z,Rahul Sharma,rahul.sharma.one@example.test,198.51.100.88,https://portal.example.test/a,DEV-SHARED-01,Mumbai,TXN-AMB-001,bucket_alpha,0.87
+ACC-101,2026-03-10T09:00:00Z,Rahul Sharma,rahul.sharma.one@example.test,198.51.100.88,https://portal.example.test/a,DEV-SHARED-01,Mumbai,TXN-AMB-001,bucket_alpha,0.87
+ACC-202,,Rahul Sharma,rahul.sharma.two@example.test,198.51.100.88,https://portal.example.test/b,DEV-SHARED-01,Mumbai,TXN-AMB-002,bucket_beta,0.42
+SESS-999,not-a-timestamp,Kavita Iyer,221B Marine Drive,+91 98123 45678,203.0.113.15,DEV-KI-09,Pune,REF-991,bucket_gamma,0.15

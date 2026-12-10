@@ -1,0 +1,4 @@
+srcip,sport,dstip,dsport,proto,state,dur,sbytes,dbytes,service,stime,ltime,attack_cat,label
+198.51.100.14,49152,203.0.113.80,443,tcp,FIN,0.412,1420,8920,ssl,2026-03-12T04:00:00Z,2026-03-12T04:00:01Z,Normal,0
+198.51.100.66,55104,203.0.113.80,22,tcp,CON,2.85,4800,1200,ssh,2026-03-12T04:02:10Z,2026-03-12T04:02:13Z,Exploits,1
+198.51.100.66,55105,203.0.113.80,80,tcp,RST,0.12,640,220,http,2026-03-12T04:03:00Z,2026-03-12T04:03:00Z,Fuzzers,1

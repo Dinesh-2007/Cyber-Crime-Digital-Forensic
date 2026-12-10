@@ -87,6 +87,11 @@ def _build_report_payload(db: Session, case) -> tuple[str, dict, list[dict]]:
         serialize_relationship(db, relation)
         for relation in db.query(Relationship).filter(Relationship.case_id == case.id).order_by(Relationship.id).all()
     ]
+    for rel in relationships:
+        if rel.get("first_seen_at"):
+            rel["first_seen_at"] = rel["first_seen_at"].isoformat()
+        if rel.get("last_seen_at"):
+            rel["last_seen_at"] = rel["last_seen_at"].isoformat()
     events = []
     for event in db.query(Event).filter(Event.case_id == case.id).order_by(Event.event_time, Event.id).all():
         evidence = evidence_by_id.get(event.evidence_id)

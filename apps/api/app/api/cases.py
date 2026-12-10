@@ -5,7 +5,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import CanonicalEntity, Case, Event, Evidence, Finding, Relationship
+from app.models import CanonicalEntity, Case, Event, Evidence, EvidenceSchema, Finding, InvestigationEvent, Relationship
 from app.schemas import CaseCreate, CaseUpdate
 from app.security import require_investigator, require_user
 
@@ -21,6 +21,8 @@ def _counts(db: Session, case_id: str) -> dict:
         "entity_count": db.query(CanonicalEntity).filter(CanonicalEntity.case_id == case_id).count(),
         "relationship_count": db.query(Relationship).filter(Relationship.case_id == case_id).count(),
         "event_count": db.query(Event).filter(Event.case_id == case_id).count(),
+        "investigation_event_count": db.query(InvestigationEvent).filter(InvestigationEvent.case_id == case_id).count(),
+        "schema_count": db.query(EvidenceSchema).filter(EvidenceSchema.case_id == case_id).count(),
         "finding_count": db.query(Finding).filter(Finding.case_id == case_id, Finding.status != "DISMISSED").count(),
     }
 

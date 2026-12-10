@@ -5,7 +5,20 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
-from app.api import auth, cases, entities, evaluations, evidence, findings, general, graph, reports, search, timeline
+from app.api import (
+    auth,
+    cases,
+    entities,
+    evaluations,
+    evidence,
+    findings,
+    general,
+    graph,
+    reports,
+    schemas_mappings,
+    search,
+    timeline,
+)
 from app.config import CORS_ORIGINS
 from app.db import get_db
 from app.errors import install_error_handlers
@@ -39,7 +52,10 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(general.router, prefix="/api/v1")
 app.include_router(cases.router, prefix="/api/v1")
 app.include_router(evidence.router, prefix="/api/v1")
+app.include_router(schemas_mappings.router, prefix="/api/v1")
+app.include_router(schemas_mappings.global_router, prefix="/api/v1")
 app.include_router(entities.router, prefix="/api/v1")
+app.include_router(entities.global_router, prefix="/api/v1")
 app.include_router(graph.router, prefix="/api/v1")
 app.include_router(timeline.router, prefix="/api/v1")
 app.include_router(findings.router, prefix="/api/v1")

@@ -1,4 +1,19 @@
-export const SUPPORTED_EVIDENCE_EXTENSIONS = ['.txt', '.log', '.csv', '.json', '.xlsx', '.pdf', '.eml'] as const
+export const SUPPORTED_EVIDENCE_EXTENSIONS = [
+  '.txt', '.log', '.csv', '.json', '.xml', '.xlsx', '.pdf', '.eml', '.png', '.jpg', '.jpeg',
+] as const
+export const SUPPORTED_IMAGE_EXTENSIONS = [
+  '.png', '.jpg', '.jpeg', '.jfif', '.jpe',
+  '.webp', '.gif', '.apng',
+  '.bmp', '.dib',
+  '.tif', '.tiff',
+  '.ico', '.cur', '.icns',
+  '.avif', '.avifs',
+  '.jp2', '.j2k', '.jpc', '.jpf', '.jpx',
+  '.tga', '.icb', '.vda', '.vst',
+  '.ppm', '.pgm', '.pbm', '.pnm', '.pfm',
+  '.psd', '.qoi', '.pcx', '.sgi', '.rgb', '.rgba', '.bw', '.xbm', '.xpm', '.ras', '.dds',
+  '.svg',
+] as const
 export const MAX_EVIDENCE_FILE_BYTES = 40 * 1024 * 1024
 export const MAX_FILES_PER_UPLOAD = 10
 
@@ -81,33 +96,146 @@ export function validateEvidenceCandidate(
   return { ok: true, extension }
 }
 
+export function validateImageEvidenceCandidate(
+  file: { name: string; size: number },
+): { ok: true; extension: string } | { ok: false; reason: string } {
+  const dot = file.name.lastIndexOf('.')
+  const extension = dot >= 0 ? file.name.slice(dot).toLowerCase() : ''
+  if (!SUPPORTED_IMAGE_EXTENSIONS.includes(extension as (typeof SUPPORTED_IMAGE_EXTENSIONS)[number])) {
+    return {
+      ok: false,
+      reason: `${file.name}: unsupported image type (${extension || 'no extension'}). Allowed: PNG, JPG, JPEG, WEBP, GIF, BMP, TIFF, AVIF, ICO, SVG, and other standard image formats.`,
+    }
+  }
+  if (file.size > MAX_EVIDENCE_FILE_BYTES) {
+    return { ok: false, reason: `${file.name}: exceeds the 40 MiB per-file limit.` }
+  }
+  if (file.size === 0) {
+    return { ok: false, reason: `${file.name}: image file is empty (0 bytes).` }
+  }
+  return { ok: true, extension }
+}
+
 export const ENTITY_TYPES = ['ALL', 'EMAIL', 'PHONE', 'IPV4', 'IPV6', 'URL', 'TRANSACTION_ID'] as const
+
+export const ENTITY_CATEGORIES = [
+  'ALL',
+  'Identity',
+  'Communication',
+  'Device & Network',
+  'Financial',
+  'Location',
+  'Digital Artifacts',
+  'Custom',
+] as const
+
+const SPECIAL_ENTITY_LABELS: Record<string, string> = {
+  TRANSACTION_ID: 'Transaction ID',
+  IPV4: 'IPv4',
+  IPV6: 'IPv6',
+  URL: 'URL',
+  UPI_ID: 'UPI ID',
+  MAC_ADDRESS: 'MAC Address',
+  IMEI: 'IMEI',
+  IMSI: 'IMSI',
+  USER_ID: 'User ID',
+  ACCOUNT_ID: 'Account ID',
+  CONTACT_ID: 'Contact ID',
+  MESSAGE_ID: 'Message ID',
+  DEVICE_ID: 'Device ID',
+  COMPUTER_ID: 'Computer ID',
+  SESSION_ID: 'Session ID',
+  CELL_TOWER_ID: 'Cell Tower ID',
+  BANK_ACCOUNT: 'Bank Account',
+  PAYMENT_REFERENCE: 'Payment Reference',
+  NAMED_LOCATION: 'Named Location',
+  FILE_PATH: 'File Path',
+  FILE_HASH: 'File Hash',
+  DIGITAL_ARTIFACT: 'Digital Artifact',
+  COMMUNICATION_PLATFORM: 'Communication Platform',
+}
 
 export function entityLabel(value: string): string {
   const upper = value.toUpperCase()
-  if (upper === 'TRANSACTION_ID') return 'Transaction ID'
-  if (upper === 'IPV4') return 'IPv4'
-  if (upper === 'IPV6') return 'IPv6'
-  if (upper === 'URL') return 'URL'
-  return upper[0] + upper.slice(1).toLowerCase()
+  if (SPECIAL_ENTITY_LABELS[upper]) return SPECIAL_ENTITY_LABELS[upper]
+  return upper
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part[0] + part.slice(1).toLowerCase())
+    .join(' ')
 }
 
-export function entityColor(value: string): string {
+export function entityColor(value: string, category?: string | null): string {
   switch (value.toUpperCase()) {
     case 'EMAIL':
+    case 'PERSON':
+    case 'USERNAME':
+    case 'USER_ID':
+    case 'ACCOUNT_ID':
+    case 'ORGANIZATION':
+    case 'CONTACT_ID':
       return '#0ea5e9'
     case 'PHONE':
+    case 'GROUP':
+    case 'CONVERSATION':
+    case 'MESSAGE':
+    case 'CALL':
+    case 'MESSAGE_ID':
+    case 'ATTACHMENT':
+    case 'COMMUNICATION_PLATFORM':
       return '#10b981'
     case 'IPV4':
     case 'IPV6':
+    case 'MAC_ADDRESS':
+    case 'DEVICE_ID':
+    case 'COMPUTER_ID':
+    case 'HOSTNAME':
+    case 'IMEI':
+    case 'IMSI':
+    case 'SESSION_ID':
+    case 'DOMAIN':
+    case 'CELL_TOWER_ID':
       return '#8b5cf6'
     case 'URL':
+    case 'FILENAME':
+    case 'FILE_PATH':
+    case 'FILE_HASH':
+    case 'APPLICATION':
+    case 'PROCESS':
+    case 'DIGITAL_ARTIFACT':
       return '#f59e0b'
     case 'TRANSACTION_ID':
+    case 'BANK_ACCOUNT':
+    case 'UPI_ID':
+    case 'PAYMENT_REFERENCE':
+    case 'MERCHANT':
+    case 'BENEFICIARY':
       return '#f97316'
+    case 'COORDINATES':
+    case 'ADDRESS':
+    case 'CITY':
+    case 'COUNTRY':
+    case 'NAMED_LOCATION':
+    case 'GEOFENCE':
+      return '#ec4899'
     default:
+      if (category === 'Identity') return '#0ea5e9'
+      if (category === 'Communication') return '#10b981'
+      if (category === 'Device & Network') return '#8b5cf6'
+      if (category === 'Financial') return '#f97316'
+      if (category === 'Location') return '#ec4899'
+      if (category === 'Digital Artifacts') return '#f59e0b'
       return '#14b8a6'
   }
+}
+
+export function evidenceCategoryLabel(value?: string | null): string {
+  if (!value) return 'Unclassified'
+  return value
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part[0] + part.slice(1).toLowerCase())
+    .join(' ')
 }
 
 export function hasMissingTimezoneWarning(timestampSource: string | null | undefined, precision: string | null | undefined): boolean {

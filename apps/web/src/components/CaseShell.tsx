@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   Activity, ArrowLeft, Bot, Clock3, Database, FileSearch, FileText,
-  GitBranch, ListChecks, ShieldAlert, UploadCloud, UsersRound,
+  GitBranch, Layers, ListChecks, ShieldAlert, UploadCloud, UsersRound,
 } from 'lucide-react'
 import { api } from '../api'
 import { qk } from '../query-keys'
@@ -12,6 +12,7 @@ import { StatusPill } from './common'
 const caseTabs = [
   { label: 'Overview', suffix: '', icon: FileSearch, exact: true },
   { label: 'Evidence Vault', suffix: '/evidence', icon: Database },
+  { label: 'Schema & Mapping', suffix: '/schemas', icon: Layers },
   { label: 'Processing', suffix: '/processing', icon: Activity },
   { label: 'Entities', suffix: '/entities', icon: UsersRound },
   { label: 'Relationship Graph', suffix: '/graph', icon: GitBranch },

@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<InvestigationExport version="1.2" case_hint="XML-SYNTH">
+  <Record id="REC-XML-1" timestamp="2026-03-06T12:00:00Z" channel="WHATSAPP" severity="HIGH">
+    <Actor role="CALLER" account_id="ACC-XML-101" email="xml.sender@example.test" phone="+91 98765 33311">Arjun Mehta</Actor>
+    <Target role="RECEIVER" account_id="ACC-XML-102" phone="+91 98765 33322">Priya Nair</Target>
+    <Network src_ip="198.51.100.120" dst_ip="203.0.113.120" mac="AA:11:BB:22:CC:33" />
+    <Financial txn_id="TXN-XML-7001" amount="45000.00" currency="INR" upi_id="arjun@upi" />
+    <CustomMeta xml_audit_tag="forensic-xml-attr-check" retention_bucket="tier-1" />
+  </Record>
+  <Record id="REC-XML-2" timestamp="2026-03-06T12:05:00+05:30" channel="EMAIL" severity="MEDIUM">
+    <Actor role="SENDER" account_id="ACC-XML-103" email="xml.ops@example.test">Operations Bot</Actor>
+    <Artifact filename="dispatch.xlsx" sha256="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd" url="https://cdn.example.test/dispatch.xlsx" />
+    <CustomMeta xml_audit_tag="secondary-record" retention_bucket="tier-2" />
+  </Record>
+</InvestigationExport>
