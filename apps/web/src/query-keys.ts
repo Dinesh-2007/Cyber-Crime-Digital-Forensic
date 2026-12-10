@@ -4,6 +4,7 @@ export const qk = {
   cases: (filters?: unknown) => ['cases', filters] as const,
   case: (caseId: string) => ['case', caseId] as const,
   caseSummary: (caseId: string) => ['case-summary', caseId] as const,
+  caseRisk: (caseId: string) => ['case-risk', caseId] as const,
   uploadLimits: (caseId: string) => ['upload-limits', caseId] as const,
   evidence: (caseId: string, filters?: unknown) => ['evidence', caseId, filters] as const,
   evidenceContent: (caseId: string, evidenceId: string) => ['evidence', caseId, evidenceId] as const,

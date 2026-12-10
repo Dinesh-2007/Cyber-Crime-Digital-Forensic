@@ -138,6 +138,7 @@ export function EntityPage() {
               }
             >
               <option value="occurrences">Occurrences</option>
+              <option value="risk_score">Risk score</option>
               <option value="value">Value</option>
               <option value="type">Parameter type</option>
               <option value="category">Primary category</option>
@@ -202,6 +203,7 @@ export function EntityPage() {
                   <th>{viewMode === 'raw' ? 'Display / Raw value' : 'Normalized value'}</th>
                   <th>Kind &amp; category</th>
                   <th>Parameter type</th>
+                  <th>Risk</th>
                   <th>Occurrences</th>
                   <th>Files</th>
                   <th>Links</th>
@@ -251,6 +253,11 @@ export function EntityPage() {
                         <span className={`entity-type-label type-${item.subcategory.toLowerCase()}`}>
                           <i style={{ backgroundColor: entityColor(item.subcategory, item.primary_category_label) }} />
                           {entityLabel(item.subcategory)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`risk-pill risk-${(item.risk_level || 'LOW').toLowerCase()}`}>
+                          {item.risk_score ?? 0} · {item.risk_level || 'LOW'}
                         </span>
                       </td>
                       <td className="mono">{item.occurrence_count}</td>
@@ -333,6 +340,9 @@ export function EntityPage() {
               {entityLabel(activeItem.subcategory)}
             </span>
             <span className="type-badge">{activeItem.primary_category_label}</span>
+            <span className={`risk-pill risk-${(activeItem.risk_level || 'LOW').toLowerCase()}`}>
+              Risk {activeItem.risk_score ?? 0} · {activeItem.risk_level || 'LOW'}
+            </span>
             {activeItem.is_suspicious && <span className="status-pill status-high">Suspicious</span>}
           </div>
 
@@ -601,9 +611,14 @@ export function EntityDetailPage() {
         title={item.canonical_value}
         subtitle={`Canonical ${entityLabel(item.entity_type).toLowerCase()} · Category: ${item.category || 'Unclassified'} · ${item.normalization_version || 'normalization v1'}`}
         action={
-          item.confidence != null ? (
-            <span className="mono-chip">Confidence: {Math.round(item.confidence * 100)}%</span>
-          ) : undefined
+          <div className="inspector-badge-row">
+            <span className={`risk-pill risk-${(item.risk_level || 'LOW').toLowerCase()}`}>
+              Risk {item.risk_score ?? 0} · {item.risk_level || 'LOW'}
+            </span>
+            {item.confidence != null && (
+              <span className="mono-chip">Confidence: {Math.round(item.confidence * 100)}%</span>
+            )}
+          </div>
         }
       />
       <div className="metric-grid metric-grid-five">

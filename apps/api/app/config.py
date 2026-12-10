@@ -24,6 +24,10 @@ OPENAI_VISION_MODEL = os.getenv("OPENAI_VISION_MODEL", "gpt-4o-mini").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_VISION_MODEL = os.getenv("GEMINI_VISION_MODEL", "gemini-2.5-flash").strip()
 AI_IMAGE_TIMEOUT_SECONDS = float(os.getenv("AI_IMAGE_TIMEOUT_SECONDS", "300"))
+VIRUSTOTAL_API_KEY = os.getenv("VIRUSTOTAL_API_KEY", "").strip()
+VIRUSTOTAL_ENABLED = os.getenv("VIRUSTOTAL_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+VIRUSTOTAL_TIMEOUT_SECONDS = float(os.getenv("VIRUSTOTAL_TIMEOUT_SECONDS", "15.0"))
+RISK_SCORING_GEMINI_ENABLED = os.getenv("RISK_SCORING_GEMINI_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 
 OCR_ENGINE = os.getenv("OCR_ENGINE", "paddle").strip().lower() or "paddle"
 OCR_LANG = os.getenv("OCR_LANG", "en").strip() or "en"

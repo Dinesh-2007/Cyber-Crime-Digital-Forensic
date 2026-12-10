@@ -413,9 +413,15 @@ def extract_image_text_with_ai(png_bytes: bytes) -> ImageAIExtractionResult:
         return _extract_with_ollama(b64_png)
 
     if OPENAI_API_KEY:
-        return _extract_with_openai(b64_png)
+        try:
+            return _extract_with_openai(b64_png)
+        except ImageAIExtractionError:
+            pass
     if GEMINI_API_KEY:
-        return _extract_with_gemini(b64_png)
+        try:
+            return _extract_with_gemini(b64_png)
+        except ImageAIExtractionError:
+            pass
     return _extract_with_ollama(b64_png)
 
 

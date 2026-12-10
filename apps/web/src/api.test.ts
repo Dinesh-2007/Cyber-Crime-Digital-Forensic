@@ -35,6 +35,9 @@ describe('Phase 1 API client & query keys', () => {
       'createEntityType',
       'entityFacets',
       'entityExplorer',
+      'getCaseRisk',
+      'recalculateCaseRisk',
+      'checkEvidenceVirusTotal',
       'identityAliases',
       'createIdentityAlias',
       'verifyIdentityAlias',
@@ -60,6 +63,7 @@ describe('Phase 1 API client & query keys', () => {
       'c1',
       { categories: ['IDENTITY'] },
     ])
+    expect(qk.caseRisk('c1')).toEqual(['case-risk', 'c1'])
     expect(qk.investigationEvents('c1', { classification: 'OBSERVED' })).toEqual([
       'investigation-events',
       'c1',

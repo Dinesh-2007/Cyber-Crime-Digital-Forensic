@@ -360,6 +360,39 @@ export function ReportViewerPage() {
               <p>No ground-truth evaluation was available when this report was generated.</p>
             )}
           </ReportSection>
+          {payload.risk_assessment && (
+            <ReportSection title="12. Risk score & VirusTotal malware summary">
+              <div className="report-facts">
+                <div>
+                  <small>Case risk score</small>
+                  <b>{payload.risk_assessment.risk_score} / 100 ({payload.risk_assessment.risk_level})</b>
+                </div>
+                <div>
+                  <small>VT malicious files</small>
+                  <b>{payload.risk_assessment.virustotal_summary?.malicious_files ?? 0}</b>
+                </div>
+                <div>
+                  <small>VT suspicious files</small>
+                  <b>{payload.risk_assessment.virustotal_summary?.suspicious_files ?? 0}</b>
+                </div>
+                <div>
+                  <small>VT checked files</small>
+                  <b>{payload.risk_assessment.virustotal_summary?.checked ?? 0}</b>
+                </div>
+              </div>
+              {payload.risk_assessment.factors?.length > 0 && (
+                <ul className="report-method-list">
+                  {payload.risk_assessment.factors.map((f, idx) => (
+                    <li key={idx}>
+                      <b>{f.label || f.code}</b>
+                      {typeof f.points === 'number' ? ` (+${f.points})` : ''}
+                      {f.detail ? ` — ${f.detail}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </ReportSection>
+          )}
         </div>
       </div>
     </>

@@ -1,13 +1,26 @@
+import os
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app import config as app_config
 from app.db import get_db
-from app.models import CanonicalEntity, Case, Event, Evidence, EvidenceSchema, Finding, InvestigationEvent, Relationship
-from app.schemas import CaseCreate, CaseUpdate
+from app.models import (
+    AuditEvent,
+    CanonicalEntity,
+    Case,
+    Event,
+    Evidence,
+    EvidenceSchema,
+    Finding,
+    InvestigationEvent,
+    Relationship,
+)
+from app.schemas import CaseCreate, CaseUpdate, RiskRecalculateRequest
 from app.security import require_investigator, require_user
+from app.services.risk_scoring import recalculate_case_risk
 
 router = APIRouter(prefix="/cases", tags=["cases"], dependencies=[Depends(require_user)])
 
@@ -29,8 +42,43 @@ def _counts(db: Session, case_id: str) -> dict:
 
 def _serialize_case(db: Session, item: Case) -> dict:
     value = {column.name: getattr(item, column.name) for column in Case.__table__.columns}
+    value["risk_score"] = int(value.get("risk_score") or 0)
+    value["risk_level"] = value.get("risk_level") or "LOW"
+    value["risk_breakdown"] = value.get("risk_breakdown") or {}
     value.update(_counts(db, item.id))
     return value
+
+
+def _gemini_is_configured() -> bool:
+    enabled = bool(getattr(app_config, "RISK_SCORING_GEMINI_ENABLED", True))
+    key = (os.getenv("GEMINI_API_KEY") or getattr(app_config, "GEMINI_API_KEY", "") or "").strip()
+    return enabled and bool(key)
+
+
+def _format_risk_response(case: Case, risk_result: dict) -> dict:
+    return {
+        "case_id": case.id,
+        "risk_score": risk_result["risk_score"],
+        "risk_level": risk_result["risk_level"],
+        "factors": risk_result["factors"],
+        "virustotal_summary": risk_result["virustotal_summary"],
+        "ai_advisory": risk_result["ai_advisory"],
+        "risk_updated_at": risk_result["risk_updated_at"],
+        "case_risk": {
+            "case_id": case.id,
+            "case_number": case.case_number,
+            "risk_score": risk_result["risk_score"],
+            "risk_level": risk_result["risk_level"],
+            "factors": risk_result["factors"],
+            "virustotal_summary": risk_result["virustotal_summary"],
+            "ai_advisory": risk_result["ai_advisory"],
+            "risk_updated_at": risk_result["risk_updated_at"],
+            "breakdown": case.risk_breakdown or {},
+        },
+        "evidence_risks": risk_result["evidence_risks"],
+        "top_risk_entities": risk_result["top_risk_entities"],
+        "gemini_configured": _gemini_is_configured(),
+    }
 
 
 def get_case_or_404(db: Session, case_id: str) -> Case:
@@ -136,3 +184,40 @@ def case_summary(case_id: str, db: Session = Depends(get_db)):
 def dashboard(case_id: str, db: Session = Depends(get_db)):
     case = get_case_or_404(db, case_id)
     return {"data": {"case": _serialize_case(db, case), "counts": _counts(db, case_id)}}
+
+
+@router.get("/{case_id}/risk")
+def get_case_risk(case_id: str, db: Session = Depends(get_db)):
+    case = get_case_or_404(db, case_id)
+    risk_result = recalculate_case_risk(db, case_id, use_gemini=False)
+    db.commit()
+    db.refresh(case)
+    return {"data": _format_risk_response(case, risk_result)}
+
+
+@router.post("/{case_id}/risk/recalculate", dependencies=[Depends(require_investigator)])
+def recalculate_risk_endpoint(
+    case_id: str,
+    body: RiskRecalculateRequest | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_investigator),
+):
+    case = get_case_or_404(db, case_id)
+    req = body or RiskRecalculateRequest()
+    risk_result = recalculate_case_risk(db, case_id, use_gemini=req.use_gemini)
+    db.add(
+        AuditEvent(
+            case_id=case_id,
+            actor_id=user.get("sub"),
+            action="RISK_RECALCULATED",
+            details={
+                "risk_score": risk_result["risk_score"],
+                "risk_level": risk_result["risk_level"],
+                "use_gemini": req.use_gemini,
+                "ai_advisory_status": (risk_result.get("ai_advisory") or {}).get("status"),
+            },
+        )
+    )
+    db.commit()
+    db.refresh(case)
+    return {"data": _format_risk_response(case, risk_result)}

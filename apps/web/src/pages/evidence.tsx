@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowDownToLine, ArrowLeft, ArrowRight, Check, Copy,
-  File, FileJson, FileText, Image as ImageIcon, Layers, RefreshCw, Search,
+  AlertTriangle, ArrowDownToLine, ArrowLeft, ArrowRight, Check, Copy, ExternalLink,
+  File, FileJson, FileText, Image as ImageIcon, Layers, RefreshCw, Search, ShieldAlert,
   ShieldCheck, SlidersHorizontal, Sparkles, UploadCloud, X,
 } from 'lucide-react'
 import { ApiError, api, downloadEvidence, downloadExtractedJson, fetchEvidencePreviewBlobUrl } from '../api'
@@ -18,6 +18,26 @@ import { SplitPane } from '../components/SplitPane'
 import {
   Card, EmptyBlock, ErrorBlock, LoadingBlock, Metric, PageTitle, SectionHeading, StatusPill,
 } from '../components/common'
+
+function formatVtBadge(item: Pick<EvidenceRecord, 'vt_status' | 'vt_malicious_count' | 'vt_suspicious_count' | 'vt_harmless_count' | 'vt_undetected_count'>) {
+  const status = (item.vt_status || 'NOT_CHECKED').toUpperCase()
+  const total =
+    (item.vt_malicious_count ?? 0) +
+    (item.vt_suspicious_count ?? 0) +
+    (item.vt_harmless_count ?? 0) +
+    (item.vt_undetected_count ?? 0)
+  if (status === 'MALICIOUS') {
+    return { label: `MALICIOUS (${item.vt_malicious_count ?? 0}${total ? `/${total}` : ''})`, tone: 'malicious' }
+  }
+  if (status === 'SUSPICIOUS') {
+    return { label: `SUSPICIOUS (${item.vt_suspicious_count ?? 0}${total ? `/${total}` : ''})`, tone: 'suspicious' }
+  }
+  if (status === 'CLEAN') return { label: 'CLEAN', tone: 'clean' }
+  if (status === 'NOT_FOUND_IN_VT') return { label: 'NOT FOUND', tone: 'neutral' }
+  if (status === 'SCAN_QUEUED') return { label: 'SCAN QUEUED', tone: 'neutral' }
+  if (status === 'NOT_CHECKED') return { label: 'UNCHECKED', tone: 'neutral' }
+  return { label: status.replaceAll('_', ' '), tone: 'neutral' }
+}
 
 function useEvidenceSelection(
   validator: (file: { name: string; size: number }) => { ok: true; extension: string } | { ok: false; reason: string },
@@ -577,6 +597,16 @@ export function EvidencePage() {
     },
   })
 
+  const checkVt = useMutation({
+    mutationFn: (evidenceId: string) => api.checkEvidenceVirusTotal(caseId, evidenceId, false),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['evidence', caseId] })
+      client.invalidateQueries({ queryKey: qk.caseRisk(caseId) })
+      client.invalidateQueries({ queryKey: qk.case(caseId) })
+      client.invalidateQueries({ queryKey: ['findings', caseId] })
+    },
+  })
+
   const apply = (event: React.FormEvent) => {
     event.preventDefault()
     setParams((previous) => {
@@ -745,6 +775,8 @@ export function EvidencePage() {
                   <th>Encoding &amp; schema</th>
                   <th>Size</th>
                   <th>SHA-256</th>
+                  <th>File risk</th>
+                  <th>VT status</th>
                   <th>Status</th>
                   <th>Entities</th>
                   <th>Events</th>
@@ -809,11 +841,32 @@ export function EvidencePage() {
                         </button>
                       </div>
                     </td>
+                    <td>
+                      <span className={`risk-pill risk-${(item.risk_level || 'LOW').toLowerCase()}`}>
+                        {item.risk_score ?? 0} · {item.risk_level || 'LOW'}
+                      </span>
+                    </td>
+                    <td>
+                      {(() => {
+                        const vt = formatVtBadge(item)
+                        return <span className={`vt-badge vt-${vt.tone}`}>{vt.label}</span>
+                      })()}
+                    </td>
                     <td><StatusPill value={item.status} /></td>
                     <td className="mono">{item.entity_count}</td>
                     <td className="mono">{item.investigation_event_count ?? item.event_count}</td>
                     <td>{formatDate(item.uploaded_at, true)}</td>
                     <td className="action-cell">
+                      <button
+                        type="button"
+                        className="icon-button table-icon"
+                        aria-label={`Check VirusTotal for ${item.original_filename}`}
+                        title="Check VirusTotal"
+                        disabled={checkVt.isPending}
+                        onClick={() => checkVt.mutate(item.id)}
+                      >
+                        <ShieldAlert size={15} />
+                      </button>
                       <Link
                         className="icon-button table-icon"
                         aria-label={`View ${item.original_filename}`}
@@ -971,6 +1024,17 @@ export function EvidenceViewerPage() {
     },
   })
 
+  const vtCheckMutation = useMutation({
+    mutationFn: (submitIfMissing: boolean) => api.checkEvidenceVirusTotal(caseId, evidenceId, submitIfMissing),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: qk.evidenceContent(caseId, evidenceId) })
+      client.invalidateQueries({ queryKey: ['evidence', caseId] })
+      client.invalidateQueries({ queryKey: qk.caseRisk(caseId) })
+      client.invalidateQueries({ queryKey: qk.case(caseId) })
+      client.invalidateQueries({ queryKey: ['findings', caseId] })
+    },
+  })
+
   useEffect(() => {
     const ev = query.data?.evidence
     if (!ev || !['IMAGE_AI', 'IMAGE_OCR'].includes(ev.source_type || '')) return
@@ -1077,8 +1141,82 @@ export function EvidenceViewerPage() {
     </div>
   )
 
+  const vtInfo = formatVtBadge(evidence)
+
   const rightInspector = (
     <aside className="viewer-inspector">
+      <Card>
+        <SectionHeading
+          title="File risk & VirusTotal"
+          action={
+            <span className={`risk-pill risk-${(evidence.risk_level || 'LOW').toLowerCase()}`}>
+              {evidence.risk_score ?? 0} · {evidence.risk_level || 'LOW'}
+            </span>
+          }
+        />
+        <div className="vt-inspector-panel">
+          <div className="vt-status-row">
+            <span className={`vt-badge vt-${vtInfo.tone}`}>{vtInfo.label}</span>
+            {evidence.vt_report?.vt_link && (
+              <a
+                className="source-link"
+                href={evidence.vt_report.vt_link}
+                target="_blank"
+                rel="noreferrer"
+              >
+                VirusTotal report <ExternalLink size={12} />
+              </a>
+            )}
+          </div>
+          <div className="inspector-mini-grid">
+            <div><small>Malicious</small><b>{evidence.vt_malicious_count ?? 0}</b></div>
+            <div><small>Suspicious</small><b>{evidence.vt_suspicious_count ?? 0}</b></div>
+            <div><small>Harmless</small><b>{evidence.vt_harmless_count ?? 0}</b></div>
+          </div>
+          {evidence.vt_report?.flagging_engines && evidence.vt_report.flagging_engines.length > 0 && (
+            <div className="field-micro-badges">
+              {evidence.vt_report.flagging_engines.slice(0, 8).map((eng) => (
+                <span key={eng.engine} className="micro-badge suspicious-badge">
+                  {eng.engine}: {eng.result}
+                </span>
+              ))}
+            </div>
+          )}
+          {evidence.risk_factors && evidence.risk_factors.length > 0 && (
+            <div className="risk-factors-list">
+              {evidence.risk_factors.slice(0, 4).map((rf, idx) => (
+                <div className="risk-factor-row" key={`${rf.code || idx}`}>
+                  <span><b>{rf.label || rf.code}</b></span>
+                  {typeof rf.points === 'number' && <span className="mono-chip">+{rf.points}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="vt-action-buttons">
+            <button
+              type="button"
+              className="button button-secondary button-sm"
+              disabled={vtCheckMutation.isPending}
+              onClick={() => vtCheckMutation.mutate(false)}
+            >
+              <ShieldAlert size={13} /> Check VirusTotal
+            </button>
+            <button
+              type="button"
+              className="button button-secondary button-sm"
+              disabled={vtCheckMutation.isPending}
+              onClick={() => vtCheckMutation.mutate(true)}
+            >
+              <UploadCloud size={13} /> Upload &amp; Scan VT
+            </button>
+          </div>
+          {vtCheckMutation.isError && (
+            <small className="error-inline-text">
+              {vtCheckMutation.error instanceof Error ? vtCheckMutation.error.message : 'VirusTotal check failed.'}
+            </small>
+          )}
+        </div>
+      </Card>
       <Card>
         <h3>Evidence metadata</h3>
         <dl className="metadata-list">

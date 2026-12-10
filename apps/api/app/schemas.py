@@ -279,3 +279,11 @@ class IdentityAliasVerify(BaseModel):
         if cleaned not in {"VERIFIED", "UNVERIFIED", "REJECTED"}:
             raise ValueError("Verification status must be VERIFIED, UNVERIFIED, or REJECTED.")
         return cleaned
+
+
+class VirusTotalCheckRequest(BaseModel):
+    submit_if_missing: bool = False
+
+
+class RiskRecalculateRequest(BaseModel):
+    use_gemini: bool = True

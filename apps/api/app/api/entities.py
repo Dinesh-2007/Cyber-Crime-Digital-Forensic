@@ -40,6 +40,7 @@ from app.services.entity_registry import (
     register_custom_entity_type,
     verify_identity_alias,
 )
+from app.services.risk_scoring import score_entity
 
 router = APIRouter(prefix="/cases/{case_id}", tags=["entities"], dependencies=[Depends(require_user)])
 global_router = APIRouter(tags=["entity types"], dependencies=[Depends(require_user)])
@@ -140,6 +141,13 @@ def _serialize_entity(db: Session, entity: CanonicalEntity, *, detailed: bool = 
     participant_rows = db.query(EventParticipant).filter(EventParticipant.entity_id == entity.id).all()
     event_ids = {p.event_id for p in participant_rows}
     category = entity.category or get_entity_category(entity.entity_type, db=db, case_id=entity.case_id)
+    entity_risk_score, entity_risk_level = score_entity(
+        db,
+        entity,
+        relationship_count=len(relation_rows),
+        occurrence_count=len(occurrences),
+        evidence_count=evidence_count,
+    )
 
     payload: dict[str, Any] = {
         "id": entity.id,
@@ -151,6 +159,8 @@ def _serialize_entity(db: Session, entity: CanonicalEntity, *, detailed: bool = 
         "normalization_version": entity.normalization_version,
         "confidence": entity.confidence,
         "is_verified": bool(entity.is_verified),
+        "risk_score": entity_risk_score,
+        "risk_level": entity_risk_level,
         "occurrence_count": len(occurrences),
         "evidence_count": evidence_count,
         "relationship_count": len(relation_rows),

@@ -22,6 +22,7 @@ from app.models import (
 )
 from app.security import require_investigator, require_user
 from app.services.pdf_report import render_report_pdf, report_pdf_filename
+from app.services.risk_scoring import recalculate_case_risk
 
 router = APIRouter(prefix="/cases/{case_id}", tags=["reports"], dependencies=[Depends(require_user)])
 
@@ -130,6 +131,20 @@ def _build_report_payload(db: Session, case) -> tuple[str, dict, list[dict]]:
         "queued_files": sum(item.status in {"QUEUED", "PROCESSING"} for item in evidence_rows),
         "total_job_attempts": sum(item.attempts for item in processing_jobs),
     }
+    risk_result = recalculate_case_risk(db, case.id, use_gemini=False)
+    risk_updated_iso = (
+        risk_result["risk_updated_at"].isoformat() if risk_result.get("risk_updated_at") else None
+    )
+    risk_assessment = {
+        "risk_score": risk_result["risk_score"],
+        "risk_level": risk_result["risk_level"],
+        "factors": risk_result["factors"],
+        "virustotal_summary": risk_result["virustotal_summary"],
+        "top_risk_evidence": sorted(risk_result["evidence_risks"], key=lambda x: -x["risk_score"])[:10],
+        "top_risk_entities": risk_result["top_risk_entities"],
+        "ai_advisory": risk_result["ai_advisory"],
+        "risk_updated_at": risk_updated_iso,
+    }
     payload = {
         "case": {
             "case_id": case.id,
@@ -139,8 +154,11 @@ def _build_report_payload(db: Session, case) -> tuple[str, dict, list[dict]]:
             "incident_type": case.incident_type,
             "priority": case.priority,
             "status": case.status,
+            "risk_score": risk_result["risk_score"],
+            "risk_level": risk_result["risk_level"],
             "occurred_at": case.occurred_at.isoformat() if case.occurred_at else None,
         },
+        "risk_assessment": risk_assessment,
         "evidence_inventory": [
             {
                 "evidence_id": item.id,
@@ -150,6 +168,11 @@ def _build_report_payload(db: Session, case) -> tuple[str, dict, list[dict]]:
                 "sha256": item.sha256,
                 "status": item.status,
                 "processing_ms": item.processing_ms,
+                "risk_score": int(item.risk_score or 0),
+                "risk_level": item.risk_level or "LOW",
+                "vt_status": item.vt_status or "NOT_CHECKED",
+                "vt_malicious_count": int(item.vt_malicious_count or 0),
+                "vt_suspicious_count": int(item.vt_suspicious_count or 0),
             }
             for item in evidence_rows
         ],

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Activity, ArrowRight, ArrowUpRight, BriefcaseBusiness, CheckCircle2, Clock3,
-  Database, FilePlus2, Info, Search, ShieldAlert, ShieldCheck, UploadCloud, UsersRound,
+  Database, FilePlus2, Info, RefreshCw, Search, ShieldAlert, ShieldCheck, Sparkles, UploadCloud, UsersRound,
 } from 'lucide-react'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -120,6 +120,7 @@ export function DashboardPage() {
                     <th>Case</th>
                     <th>Type</th>
                     <th>Status</th>
+                    <th>Risk</th>
                     <th>Evidence</th>
                     <th>Entities</th>
                     <th>Updated</th>
@@ -136,6 +137,11 @@ export function DashboardPage() {
                       </td>
                       <td>{item.incident_type}</td>
                       <td><StatusPill value={item.status} /></td>
+                      <td>
+                        <span className={`risk-pill risk-${(item.risk_level || 'LOW').toLowerCase()}`}>
+                          {item.risk_score ?? 0} · {item.risk_level || 'LOW'}
+                        </span>
+                      </td>
                       <td className="mono">{item.evidence_count}</td>
                       <td className="mono">{item.entity_count}</td>
                       <td>{formatDate(item.updated_at)}</td>
@@ -280,6 +286,7 @@ export function CaseListPage() {
                   <th>Type</th>
                   <th>Status</th>
                   <th>Priority</th>
+                  <th>Risk</th>
                   <th>Evidence</th>
                   <th>Entities</th>
                   <th>Findings</th>
@@ -295,6 +302,11 @@ export function CaseListPage() {
                     <td>{item.incident_type}</td>
                     <td><StatusPill value={item.status} /></td>
                     <td><span className={`priority-text priority-${item.priority.toLowerCase()}`}>{item.priority}</span></td>
+                    <td>
+                      <span className={`risk-pill risk-${(item.risk_level || 'LOW').toLowerCase()}`}>
+                        {item.risk_score ?? 0} · {item.risk_level || 'LOW'}
+                      </span>
+                    </td>
                     <td className="mono">{item.evidence_count}</td>
                     <td className="mono">{item.entity_count}</td>
                     <td className="mono">{item.finding_count}</td>
@@ -413,6 +425,7 @@ export function CreateCasePage() {
 export function CaseOverviewPage() {
   const { caseId = '' } = useParams()
   const navigate = useNavigate()
+  const client = useQueryClient()
   const summary = useQuery({
     queryKey: qk.caseSummary(caseId),
     queryFn: () => api.caseSummary(caseId),
@@ -422,6 +435,20 @@ export function CaseOverviewPage() {
     queryKey: qk.jobs(caseId),
     queryFn: () => api.jobs(caseId),
     enabled: Boolean(caseId),
+  })
+  const riskQuery = useQuery({
+    queryKey: qk.caseRisk(caseId),
+    queryFn: () => api.getCaseRisk(caseId),
+    enabled: Boolean(caseId),
+  })
+  const recalcRisk = useMutation({
+    mutationFn: () => api.recalculateCaseRisk(caseId, true),
+    onSuccess: (updated) => {
+      client.setQueryData(qk.caseRisk(caseId), updated)
+      client.invalidateQueries({ queryKey: qk.case(caseId) })
+      client.invalidateQueries({ queryKey: qk.caseSummary(caseId) })
+      client.invalidateQueries({ queryKey: ['cases'] })
+    },
   })
 
   if (summary.isLoading) return <LoadingBlock label="Loading case workspace…" />
@@ -497,6 +524,115 @@ export function CaseOverviewPage() {
             <small>Review source events</small>
           </button>
         </div>
+      </Card>
+
+      <Card>
+        <SectionHeading
+          title="Risk score & threat breakdown"
+          subtitle="Deterministic 0–100 risk assessment from VirusTotal detections, findings, and cross-evidence pivots"
+          action={
+            <button
+              type="button"
+              className="button button-secondary button-sm"
+              disabled={recalcRisk.isPending}
+              onClick={() => recalcRisk.mutate()}
+            >
+              <RefreshCw size={13} className={recalcRisk.isPending ? 'spin' : ''} />
+              {recalcRisk.isPending ? 'Recalculating…' : 'Recalculate Risk (AI + Rules)'}
+            </button>
+          }
+        />
+        {riskQuery.isLoading ? (
+          <LoadingBlock label="Computing risk breakdown…" />
+        ) : riskQuery.isError ? (
+          <ErrorBlock error={riskQuery.error} retry={() => void riskQuery.refetch()} />
+        ) : riskQuery.data ? (
+          <div className="risk-breakdown-panel">
+            <div className="risk-meter-row">
+              <div className="risk-score-hero">
+                <b className="mono">{riskQuery.data.risk_score}</b>
+                <span>/ 100</span>
+              </div>
+              <div className="risk-meter-track-wrap">
+                <div className="risk-meter-labels">
+                  <span className={`risk-pill risk-${(riskQuery.data.risk_level || 'LOW').toLowerCase()}`}>
+                    {riskQuery.data.risk_level || 'LOW'}
+                  </span>
+                  <small className="muted">
+                    VT: {riskQuery.data.virustotal_summary?.malicious_files ?? 0} malicious ·{' '}
+                    {riskQuery.data.virustotal_summary?.suspicious_files ?? 0} suspicious ·{' '}
+                    {riskQuery.data.virustotal_summary?.checked ?? 0} checked
+                  </small>
+                </div>
+                <div className="risk-meter-track">
+                  <span
+                    className={`risk-meter-fill risk-${(riskQuery.data.risk_level || 'LOW').toLowerCase()}`}
+                    style={{ width: `${Math.min(100, Math.max(2, riskQuery.data.risk_score))}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {riskQuery.data.factors?.length > 0 && (
+              <div className="risk-factors-list">
+                {riskQuery.data.factors.slice(0, 6).map((factor, idx) => (
+                  <div className="risk-factor-row" key={`${factor.code || idx}`}>
+                    <span>
+                      <b>{factor.label || factor.code}</b>
+                      {factor.detail && <small>{factor.detail}</small>}
+                    </span>
+                    {typeof factor.points === 'number' && (
+                      <span className="mono-chip">+{factor.points}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {riskQuery.data.top_risk_entities?.length > 0 && (
+              <div className="risk-top-entities">
+                <small className="muted">High-risk entities</small>
+                <div className="entity-chip-list">
+                  {riskQuery.data.top_risk_entities.slice(0, 5).map((ent) => (
+                    <Link key={ent.entity_id} className="entity-chip" to={`/cases/${caseId}/entities/${ent.entity_id}`}>
+                      <span>{ent.canonical_value}</span>
+                      <span className={`risk-badge-mini risk-${(ent.risk_level || 'LOW').toLowerCase()}`}>
+                        {ent.risk_score}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {riskQuery.data.ai_advisory && (
+              <div className="ai-advisory-box">
+                <div className="ai-advisory-head">
+                  <span><Sparkles size={14} /> Gemini AI Advisory</span>
+                  <StatusPill value={riskQuery.data.ai_advisory.status} />
+                </div>
+                {riskQuery.data.ai_advisory.status === 'COMPLETED' ? (
+                  <>
+                    {riskQuery.data.ai_advisory.summary && <p className="small">{riskQuery.data.ai_advisory.summary}</p>}
+                    {riskQuery.data.ai_advisory.recommended_checks?.length ? (
+                      <ul className="ai-advisory-list">
+                        {riskQuery.data.ai_advisory.recommended_checks.slice(0, 3).map((chk, idx) => (
+                          <li key={idx}>{chk}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </>
+                ) : (
+                  <small className="muted">
+                    {riskQuery.data.ai_advisory.message ||
+                      riskQuery.data.ai_advisory.error ||
+                      'Advisory unavailable — deterministic risk score remains active.'}
+                  </small>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
       </Card>
 
       <Card>

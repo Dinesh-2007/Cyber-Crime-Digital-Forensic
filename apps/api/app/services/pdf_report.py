@@ -174,6 +174,7 @@ def render_report_pdf(report: dict[str, Any]) -> bytes:
     limitations = payload.get("methodology_and_limitations") or []
     appendix = payload.get("source_reference_appendix") or []
     evaluation = payload.get("evaluation")
+    risk_assessment = payload.get("risk_assessment") or {}
 
     parts: list[str] = [
         '<div class="cover">',
@@ -205,8 +206,46 @@ def render_report_pdf(report: dict[str, Any]) -> bytes:
             ]],
         ),
         f"<p>{_esc(case.get('description') or 'No description was stored for this case.')}</p>",
-        "<h2>2. Evidence Inventory</h2>",
+        "<h2>Risk Score &amp; VirusTotal Malware Summary</h2>",
     ]
+    if risk_assessment:
+        vt_summary = risk_assessment.get("virustotal_summary") or {}
+        factors = risk_assessment.get("factors") or []
+        advisory = risk_assessment.get("ai_advisory") or {}
+        parts.append(
+            _render_table(
+                ["Case Risk Score", "Risk Level", "VT Malicious Files", "VT Suspicious Files", "VT Clean Files"],
+                [[
+                    f"<strong>{_esc(risk_assessment.get('risk_score', 0))}/100</strong>",
+                    _severity_badge(risk_assessment.get("risk_level", "LOW")),
+                    _esc(vt_summary.get("malicious_files", 0)),
+                    _esc(vt_summary.get("suspicious_files", 0)),
+                    _esc(vt_summary.get("clean_files", 0)),
+                ]],
+            )
+        )
+        if factors:
+            parts.append(
+                _render_table(
+                    ["Risk Factor", "Points", "Details"],
+                    [
+                        [_esc(f.get("label")), f"+{_esc(f.get('points', 0))}", _esc(f.get("details"))]
+                        for f in factors
+                    ],
+                )
+            )
+        if advisory.get("status") == "COMPLETED" and advisory.get("summary"):
+            parts.append(
+                '<div class="card">'
+                '<div class="card-title">Gemini Risk Advisory <span class="badge">ADVISORY</span></div>'
+                f"<p>{_esc(advisory.get('summary'))}</p>"
+                f'<p class="muted">{_esc(advisory.get("confidence_note"))}</p>'
+                "</div>"
+            )
+    else:
+        parts.append("<p>No risk assessment data was recorded for this snapshot.</p>")
+
+    parts.append("<h2>2. Evidence Inventory</h2>")
 
     if inventory:
         parts.append(

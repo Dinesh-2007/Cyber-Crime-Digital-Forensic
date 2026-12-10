@@ -24,12 +24,13 @@ from app.models import (
     ProcessingJob,
     utcnow,
 )
-from app.schemas import RemapRequest, ReprocessRequest
+from app.schemas import RemapRequest, ReprocessRequest, VirusTotalCheckRequest
 from app.security import require_investigator, require_user
 from app.services.image_ai import ALLOWED_IMAGE_EXTENSIONS
 from app.services.parsing import decode_text
 from app.services.pipeline import (
     UploadRejected,
+    apply_virustotal_result,
     create_evidence,
     create_image_evidence,
     image_upload_limits,
@@ -37,6 +38,8 @@ from app.services.pipeline import (
     remap_evidence,
     upload_limits,
 )
+from app.services.risk_scoring import recalculate_case_risk
+from app.services.virustotal import check_file_hash, submit_file_for_scan
 
 router = APIRouter(prefix="/cases/{case_id}", tags=["evidence"], dependencies=[Depends(require_user)])
 
@@ -90,6 +93,16 @@ def _serialize_evidence(db: Session, evidence: Evidence, duplicate: bool = False
         "event_count": db.query(Event).filter(Event.evidence_id == evidence.id).count(),
         "investigation_event_count": db.query(InvestigationEvent).filter(InvestigationEvent.evidence_id == evidence.id).count(),
         "duplicate_hash_warning": duplicate,
+        "risk_score": int(evidence.risk_score or 0),
+        "risk_level": evidence.risk_level or "LOW",
+        "risk_factors": evidence.risk_factors or [],
+        "vt_status": evidence.vt_status or "NOT_CHECKED",
+        "vt_malicious_count": int(evidence.vt_malicious_count or 0),
+        "vt_suspicious_count": int(evidence.vt_suspicious_count or 0),
+        "vt_harmless_count": int(evidence.vt_harmless_count or 0),
+        "vt_undetected_count": int(evidence.vt_undetected_count or 0),
+        "vt_report": evidence.vt_report or {},
+        "vt_checked_at": evidence.vt_checked_at,
     }
 
 
@@ -641,6 +654,52 @@ def trigger_remap_evidence(
             .count(),
         }
     }
+
+
+@router.post("/evidence/{evidence_id}/virustotal", dependencies=[Depends(require_investigator)])
+def check_evidence_virustotal(
+    case_id: str,
+    evidence_id: str,
+    body: VirusTotalCheckRequest | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_investigator),
+):
+    get_case_or_404(db, case_id)
+    evidence = db.query(Evidence).filter(Evidence.id == evidence_id, Evidence.case_id == case_id).first()
+    if not evidence:
+        raise HTTPException(
+            status_code=404, detail={"code": "EVIDENCE_NOT_FOUND", "message": "This evidence file was not found."}
+        )
+    req = body or VirusTotalCheckRequest()
+    vt_res = check_file_hash(evidence.sha256, evidence.original_filename)
+    if req.submit_if_missing and vt_res.get("vt_status") == "NOT_FOUND_IN_VT":
+        path = (STORAGE_ROOT / evidence.storage_key).resolve()
+        if STORAGE_ROOT not in path.parents or not path.is_file():
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "EVIDENCE_CONTENT_MISSING", "message": "The stored evidence content is unavailable."},
+            )
+        vt_res = submit_file_for_scan(path.read_bytes(), evidence.original_filename, evidence.sha256)
+
+    apply_virustotal_result(db, evidence, vt_res)
+    recalculate_case_risk(db, case_id, use_gemini=False)
+    db.add(
+        AuditEvent(
+            case_id=case_id,
+            evidence_id=evidence.id,
+            actor_id=user.get("sub"),
+            action="EVIDENCE_VIRUSTOTAL_CHECKED",
+            details={
+                "vt_status": evidence.vt_status,
+                "vt_malicious_count": evidence.vt_malicious_count,
+                "vt_suspicious_count": evidence.vt_suspicious_count,
+                "submit_if_missing": req.submit_if_missing,
+            },
+        )
+    )
+    db.commit()
+    db.refresh(evidence)
+    return {"data": _serialize_evidence(db, evidence)}
 
 
 @router.get("/jobs")

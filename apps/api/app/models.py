@@ -41,6 +41,10 @@ class Case(Base):
     priority: Mapped[str] = mapped_column(String(24), default="MEDIUM")
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     investigator: Mapped[str] = mapped_column(String(160), default="Investigator")
+    risk_score: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    risk_level: Mapped[str] = mapped_column(String(16), default="LOW", server_default="LOW", index=True)
+    risk_breakdown: Mapped[dict] = mapped_column(JSON_VARIANT, default=dict)
+    risk_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -71,6 +75,16 @@ class Evidence(Base):
     schema_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     ocr_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     metadata_json: Mapped[dict | None] = mapped_column("metadata", JSON_VARIANT, default=dict, nullable=True)
+    risk_score: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    risk_level: Mapped[str] = mapped_column(String(16), default="LOW", server_default="LOW", index=True)
+    risk_factors: Mapped[list] = mapped_column(JSON_VARIANT, default=list)
+    vt_status: Mapped[str] = mapped_column(String(32), default="NOT_CHECKED", server_default="NOT_CHECKED", index=True)
+    vt_malicious_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    vt_suspicious_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    vt_harmless_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    vt_undetected_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    vt_report: Mapped[dict] = mapped_column(JSON_VARIANT, default=dict)
+    vt_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ProcessingJob(Base):

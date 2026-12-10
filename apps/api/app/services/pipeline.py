@@ -36,6 +36,8 @@ from app.models import (
     EvidenceSchema,
     FieldDefinition,
     FieldMapping,
+    Finding,
+    FindingSupport,
     InvestigationEvent,
     MappingTemplate,
     ProcessingJob,
@@ -84,12 +86,14 @@ from app.services.parsing import (
     parse_image_ocr,
     validate_file_signature,
 )
+from app.services.risk_scoring import recalculate_case_risk
 from app.services.schema_discovery import DiscoveredSchema, discover_schema
 from app.services.unified_events import (
     build_investigation_event_from_chunk,
     build_investigation_event_from_record,
     persist_investigation_event,
 )
+from app.services.virustotal import check_file_hash
 
 ALLOWED_EXTENSIONS = set(SUPPORTED_PARSING_EXTENSIONS)
 STRUCTURED_AUTO_MAP_EXTENSIONS = {".csv", ".json", ".xlsx", ".xml"}
@@ -676,6 +680,109 @@ def _clear_derived_evidence_records(db: Session, evidence_id: str, *, keep_chunk
     db.flush()
 
 
+def _upsert_virustotal_finding_for_evidence(db: Session, evidence: Evidence) -> None:
+    fingerprint = f"VT:{evidence.id}"
+    mal = int(evidence.vt_malicious_count or 0)
+    susp = int(evidence.vt_suspicious_count or 0)
+    existing = (
+        db.query(Finding)
+        .filter(Finding.case_id == evidence.case_id, Finding.fingerprint == fingerprint)
+        .first()
+    )
+    if mal <= 0 and susp <= 0:
+        if existing is not None:
+            db.query(FindingSupport).filter(FindingSupport.finding_id == existing.id).delete(synchronize_session=False)
+            db.delete(existing)
+            db.flush()
+        return
+
+    if mal >= 3:
+        severity = "CRITICAL"
+    elif mal > 0:
+        severity = "HIGH"
+    else:
+        severity = "MEDIUM"
+
+    title = (
+        f"VirusTotal detected malware indicators in {evidence.original_filename}"
+        if mal > 0
+        else f"VirusTotal flagged suspicious indicators in {evidence.original_filename}"
+    )[:240]
+    vt_link = (evidence.vt_report or {}).get("vt_link") or f"https://www.virustotal.com/gui/file/{evidence.sha256}"
+    explanation = (
+        f"VirusTotal hash lookup for {evidence.original_filename} (SHA-256 {evidence.sha256[:16]}...) "
+        f"reported {mal} malicious and {susp} suspicious engine detections ({vt_link}). "
+        "Treat this as a high-priority investigative lead requiring verification."
+    )
+    score = min(100.0, float(mal * 12 + susp * 6))
+    if existing is None:
+        finding = Finding(
+            case_id=evidence.case_id,
+            finding_type="VT_MALICIOUS_FILE",
+            rule_id="VT_MALICIOUS_FILE",
+            fingerprint=fingerprint,
+            title=title,
+            explanation=explanation,
+            severity=severity,
+            status="NEW",
+            score=score,
+        )
+        db.add(finding)
+        db.flush()
+    else:
+        finding = existing
+        finding.title = title
+        finding.explanation = explanation
+        finding.severity = severity
+        finding.score = score
+        db.query(FindingSupport).filter(FindingSupport.finding_id == finding.id).delete(synchronize_session=False)
+        db.flush()
+
+    first_chunk = (
+        db.query(EvidenceChunk)
+        .filter(EvidenceChunk.evidence_id == evidence.id)
+        .order_by(EvidenceChunk.sequence_number.asc())
+        .first()
+    )
+    db.add(
+        FindingSupport(
+            finding_id=finding.id,
+            evidence_id=evidence.id,
+            chunk_id=first_chunk.id if first_chunk else None,
+            reason=f"VirusTotal reported {mal} malicious and {susp} suspicious detections for SHA-256 {evidence.sha256}.",
+        )
+    )
+    db.flush()
+
+
+def sync_virustotal_findings_for_case(db: Session, case_id: str) -> None:
+    evidences = (
+        db.query(Evidence)
+        .filter(Evidence.case_id == case_id)
+        .all()
+    )
+    for ev in evidences:
+        if (ev.vt_malicious_count or 0) > 0 or (ev.vt_suspicious_count or 0) > 0:
+            _upsert_virustotal_finding_for_evidence(db, ev)
+
+
+def apply_virustotal_result(db: Session, evidence: Evidence, vt_res: dict[str, Any]) -> None:
+    evidence.vt_status = str(vt_res.get("vt_status") or "ERROR")[:32]
+    evidence.vt_malicious_count = int(vt_res.get("vt_malicious_count") or 0)
+    evidence.vt_suspicious_count = int(vt_res.get("vt_suspicious_count") or 0)
+    evidence.vt_harmless_count = int(vt_res.get("vt_harmless_count") or 0)
+    evidence.vt_undetected_count = int(vt_res.get("vt_undetected_count") or 0)
+    report = vt_res.get("vt_report")
+    evidence.vt_report = dict(report) if isinstance(report, dict) else {}
+    checked_at = vt_res.get("checked_at")
+    if isinstance(checked_at, datetime):
+        evidence.vt_checked_at = _utc(checked_at)
+    else:
+        evidence.vt_checked_at = utcnow()
+    db.flush()
+    _upsert_virustotal_finding_for_evidence(db, evidence)
+
+
 def _prune_and_refresh_case_entities(db: Session, case_id: str) -> None:
     db.flush()
     for entity in db.query(CanonicalEntity).filter(CanonicalEntity.case_id == case_id).all():
@@ -950,6 +1057,7 @@ def _extract_and_persist_from_chunks(
 
     _prune_and_refresh_case_entities(db, case_id)
     rebuild_case_analysis(db, case_id)
+    sync_virustotal_findings_for_case(db, case_id)
     return occurrence_total
 
 
@@ -987,6 +1095,7 @@ def remap_evidence(
             details={"occurrences": occurrence_total, "template_id": template_id},
         )
     )
+    recalculate_case_risk(db, evidence.case_id, use_gemini=False)
     db.commit()
     return {"occurrences": occurrence_total, "schema": schema}
 
@@ -1092,6 +1201,20 @@ def process_evidence_job(job_id: str, *, preserve_confirmed_mappings: bool = Tru
         if parsed.structured_records or parsed.chunks:
             discovered = discover_schema(discover_filename, discover_bytes, parsed=parsed)
 
+        try:
+            vt_res = check_file_hash(evidence.sha256, evidence.original_filename)
+        except Exception as vt_exc:
+            logger.warning("VirusTotal lookup failed for evidence_id=%s: %s", evidence.id, vt_exc)
+            vt_res = {
+                "vt_status": "ERROR",
+                "vt_malicious_count": 0,
+                "vt_suspicious_count": 0,
+                "vt_harmless_count": 0,
+                "vt_undetected_count": 0,
+                "vt_report": {"sha256": evidence.sha256, "error": "VirusTotal lookup error."},
+                "checked_at": utcnow(),
+            }
+
         with SessionLocal() as db:
             evidence = db.get(Evidence, evidence.id)
             job = db.get(ProcessingJob, job_id)
@@ -1147,6 +1270,7 @@ def process_evidence_job(job_id: str, *, preserve_confirmed_mappings: bool = Tru
             db.flush()
 
             occurrence_total = _extract_and_persist_from_chunks(db, evidence, chunks_with_records)
+            apply_virustotal_result(db, evidence, vt_res)
 
             evidence.parser_warning = parsed.warning
             evidence.processing_ms = int((time.perf_counter() - started) * 1000)
@@ -1155,6 +1279,7 @@ def process_evidence_job(job_id: str, *, preserve_confirmed_mappings: bool = Tru
             job.parser_name = parsed.parser_name
             job.status = evidence.status
             job.completed_at = utcnow()
+            recalculate_case_risk(db, evidence.case_id, use_gemini=False)
             db.add(
                 AuditEvent(
                     case_id=evidence.case_id,

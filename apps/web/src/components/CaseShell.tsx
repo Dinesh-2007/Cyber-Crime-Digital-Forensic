@@ -71,6 +71,12 @@ export function CaseShell({ children }: { children: React.ReactNode }) {
                 <div><b>{current.relationship_count ?? 0}</b><span>Links</span></div>
                 <div><b>{current.event_count ?? 0}</b><span>Events</span></div>
                 <div><b>{current.finding_count}</b><span>Findings</span></div>
+                <div className="case-kpi-risk">
+                  <b>{current.risk_score ?? 0}</b>
+                  <span className={`risk-badge-mini risk-${(current.risk_level || 'LOW').toLowerCase()}`}>
+                    Risk · {current.risk_level || 'LOW'}
+                  </span>
+                </div>
               </div>
               <div className="case-header-buttons">
                 <Link className="button button-secondary button-sm" to={`${base}/reports`}>

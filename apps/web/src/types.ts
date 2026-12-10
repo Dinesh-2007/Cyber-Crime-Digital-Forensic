@@ -17,6 +17,10 @@ export type CaseRecord = {
   event_count?: number
   finding_count: number
   normalization_version?: string
+  risk_score?: number
+  risk_level?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | string
+  risk_breakdown?: Record<string, unknown>
+  risk_updated_at?: string | null
 }
 
 export type EvidenceRecord = {
@@ -49,6 +53,95 @@ export type EvidenceRecord = {
   event_count: number
   investigation_event_count?: number
   duplicate_hash_warning?: boolean
+  risk_score?: number
+  risk_level?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | string
+  risk_factors?: RiskFactor[]
+  vt_status?: string
+  vt_malicious_count?: number
+  vt_suspicious_count?: number
+  vt_harmless_count?: number
+  vt_undetected_count?: number
+  vt_report?: VirusTotalReport
+  vt_checked_at?: string | null
+}
+
+export type VirusTotalReport = {
+  vt_status?: string
+  vt_link?: string
+  reputation?: number | null
+  meaningful_name?: string | null
+  popular_threat_classification?: Record<string, unknown> | null
+  last_analysis_stats?: Record<string, number>
+  flagging_engines?: { engine: string; category: string; result: string }[]
+  error?: string
+}
+
+export type RiskFactor = {
+  code?: string
+  label?: string
+  points?: number
+  detail?: string
+}
+
+export type AiAdvisory = {
+  status: string
+  provider?: string
+  model?: string
+  summary?: string
+  key_risk_drivers?: string[]
+  recommended_checks?: string[]
+  confidence_note?: string
+  message?: string
+  error?: string
+}
+
+export type VirusTotalSummary = {
+  total_files?: number
+  checked?: number
+  malicious_files?: number
+  suspicious_files?: number
+  clean_files?: number
+  not_found?: number
+  total_malicious_detections?: number
+}
+
+export type CaseRiskResponse = {
+  case_id: string
+  risk_score: number
+  risk_level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | string
+  factors: RiskFactor[]
+  virustotal_summary: VirusTotalSummary
+  ai_advisory?: AiAdvisory | null
+  risk_updated_at: string | null
+  case_risk?: {
+    case_id: string
+    case_number?: string
+    risk_score: number
+    risk_level: string
+    factors: RiskFactor[]
+    virustotal_summary: VirusTotalSummary
+    ai_advisory?: AiAdvisory | null
+    risk_updated_at: string | null
+    breakdown?: Record<string, unknown>
+  }
+  evidence_risks: {
+    evidence_id: string
+    filename: string
+    risk_score: number
+    risk_level: string
+    vt_status: string
+    vt_malicious_count: number
+    vt_suspicious_count: number
+    risk_factors: RiskFactor[]
+  }[]
+  top_risk_entities: {
+    entity_id: string
+    entity_type: string
+    canonical_value: string
+    risk_score: number
+    risk_level: string
+  }[]
+  gemini_configured?: boolean
 }
 
 export type UploadLimitsRecord = {
@@ -182,6 +275,8 @@ export type Entity = {
   first_seen_at: string | null
   last_seen_at: string | null
   normalization_version?: string
+  risk_score?: number
+  risk_level?: string
   metadata?: Record<string, unknown>
   attributes?: EntityAttributeRecord[]
   aliases?: IdentityAliasRecord[]
@@ -485,6 +580,16 @@ export type ReportPayload = {
   methodology_and_limitations: string[]
   evaluation: { evaluation_run_id: string; ground_truth_version: string; metrics: Record<string, unknown> } | null
   source_reference_appendix: { evidence_id: string; filename: string; sha256: string }[]
+  risk_assessment?: {
+    risk_score: number
+    risk_level: string
+    factors: RiskFactor[]
+    virustotal_summary: VirusTotalSummary
+    top_risk_evidence?: { evidence_id: string; filename: string; risk_score: number; risk_level: string; vt_status: string }[]
+    top_risk_entities?: { entity_id: string; entity_type: string; canonical_value: string; risk_score: number; risk_level: string }[]
+    ai_advisory?: AiAdvisory | null
+    risk_updated_at?: string | null
+  }
 }
 
 export type MetricDetails = {
@@ -679,6 +784,8 @@ export type EntityExplorerItem = {
   source_field_path: string | null
   is_unknown_field: boolean
   chunk_id: string | null
+  risk_score?: number
+  risk_level?: string
 }
 
 export type EntityExplorerMeta = {
@@ -712,7 +819,7 @@ export type EntityExplorerFilters = {
   num_min?: number
   num_max?: number
   suspicious?: 'ALL' | 'SUSPICIOUS' | 'UNFLAGGED'
-  sort_by?: 'occurrences' | 'value' | 'type' | 'category' | 'evidence_count' | 'relationships' | 'first_seen' | 'last_seen'
+  sort_by?: 'occurrences' | 'value' | 'type' | 'category' | 'evidence_count' | 'relationships' | 'first_seen' | 'last_seen' | 'risk_score'
   sort_dir?: 'asc' | 'desc'
   page?: number
   page_size?: number

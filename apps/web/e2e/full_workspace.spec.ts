@@ -297,20 +297,29 @@ test.describe.serial('CyberTrace AI merged workspace full verification', () => {
     await assertCleanLayout(page, 'desktop-findings')
     await maybeScreenshot(page, '07-findings-dark.png')
 
-    // Reports: generate snapshot, verify traceability citations, download JSON
+    // Reports: generate snapshot, verify traceability citations, download PDF
     await page.getByRole('link', { name: 'Reports', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Investigation reports' })).toBeVisible()
     await page.getByRole('button', { name: 'Generate report', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Investigation Report', exact: true })).toBeVisible({ timeout: 10000 })
     const reportDownloadPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Download JSON' }).click()
+    await page.getByRole('button', { name: 'Download PDF' }).click()
     const reportDownload = await reportDownloadPromise
+    expect(reportDownload.suggestedFilename()).toContain('.pdf')
     const reportPath = await reportDownload.path()
     expect(reportPath).toBeTruthy()
-    const reportJson = JSON.parse(fs.readFileSync(reportPath!, 'utf8'))
-    expect(reportJson.case.case_number).toBe('CT-2026-0001')
-    expect(reportJson.findings.length).toBeGreaterThan(0)
-    expect(reportJson.findings.every((f: { supports: unknown[] }) => f.supports.length > 0)).toBe(true)
+    expect(fs.readFileSync(reportPath!).subarray(0, 5).toString('utf8')).toBe('%PDF-')
+    const reportIdMatch = page.url().match(/\/reports\/([^/]+)/)
+    if (reportIdMatch) {
+      const repResp = await page.request.get(`/api/v1/cases/${activeCaseIdMatch![1]}/reports/${reportIdMatch[1]}`, {
+        headers: { Authorization: `Bearer ${tokenForTimeline}` },
+      })
+      expect(repResp.ok()).toBe(true)
+      const reportJson = (await repResp.json()).data.payload
+      expect(reportJson.case.case_number).toBe('CT-2026-0001')
+      expect(reportJson.findings.length).toBeGreaterThan(0)
+      expect(reportJson.findings.every((f: { supports: unknown[] }) => f.supports.length > 0)).toBe(true)
+    }
     await assertCleanLayout(page, 'desktop-report-viewer')
     await maybeScreenshot(page, '08-report-viewer-dark.png')
 

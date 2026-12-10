@@ -22,6 +22,7 @@ from app.models import (
     InvestigationEvent,
     Relationship,
 )
+from app.services.risk_scoring import risk_level_for_score, score_entity
 
 PRIMARY_CATEGORIES: tuple[tuple[str, str], ...] = (
     ("ALL", "All Parameters"),
@@ -349,15 +350,18 @@ def _build_case_parameter_records(db: Session, case_id: str) -> list[dict[str, A
 
     entity_types_by_code = {row.code: row for row in db.query(EntityType).all()}
 
-    active_finding_entity_ids: set[str] = {
-        fs.entity_id
-        for fs, finding in (
-            db.query(FindingSupport, Finding)
-            .join(Finding, FindingSupport.finding_id == Finding.id)
-            .filter(Finding.case_id == case_id, Finding.status != "DISMISSED", FindingSupport.entity_id.is_not(None))
-            .all()
-        )
-        if fs.entity_id
+    active_finding_severities: dict[str, list[str]] = defaultdict(list)
+    for fs, finding in (
+        db.query(FindingSupport, Finding)
+        .join(Finding, FindingSupport.finding_id == Finding.id)
+        .filter(Finding.case_id == case_id, Finding.status != "DISMISSED", FindingSupport.entity_id.is_not(None))
+        .all()
+    ):
+        if fs.entity_id:
+            active_finding_severities[fs.entity_id].append(finding.severity)
+    active_finding_entity_ids: set[str] = set(active_finding_severities.keys())
+    malicious_ev_ids: set[str] = {
+        ev_id for ev_id, ev in evidences.items() if ev.vt_status == "MALICIOUS" or (ev.vt_malicious_count or 0) > 0
     }
 
     rel_counts: dict[str, int] = defaultdict(int)
@@ -403,6 +407,16 @@ def _build_case_parameter_records(db: Session, case_id: str) -> list[dict[str, A
 
         rel_count = rel_counts.get(entity.id, 0)
         is_suspicious = entity.id in active_finding_entity_ids
+        occ_total = len(occs) if occs else (entity.occurrence_count or 0)
+        ent_risk_score, ent_risk_level = score_entity(
+            None,
+            entity,
+            active_finding_severities=active_finding_severities.get(entity.id, []),
+            relationship_count=rel_count,
+            vt_malicious_evidence_count=len(set(ev_ids) & malicious_ev_ids),
+            occurrence_count=occ_total,
+            evidence_count=len(ev_ids),
+        )
         obs_times = [_utc_or_none(o.observed_at) for o in occs if o.observed_at]
         first_seen = _utc_or_none(entity.first_seen_at) or (min(obs_times) if obs_times else None)
         last_seen = _utc_or_none(entity.last_seen_at) or (max(obs_times) if obs_times else None)
@@ -432,10 +446,12 @@ def _build_case_parameter_records(db: Session, case_id: str) -> list[dict[str, A
                 "mapping_statuses": sorted(map_statuses),
                 "extraction_method": methods[0],
                 "extraction_methods": methods,
-                "occurrence_count": len(occs) if occs else (entity.occurrence_count or 0),
+                "occurrence_count": occ_total,
                 "relationship_count": rel_count,
                 "is_connected": rel_count > 0,
                 "is_suspicious": is_suspicious,
+                "risk_score": ent_risk_score,
+                "risk_level": ent_risk_level,
                 "first_seen_at": first_seen,
                 "last_seen_at": last_seen,
                 "source_field_path": occs[0].field_name if occs else None,
@@ -467,6 +483,8 @@ def _build_case_parameter_records(db: Session, case_id: str) -> list[dict[str, A
         obs = _utc_or_none(attr.observed_at)
         if gkey not in grouped_attrs:
             ds = dataset_by_ev.get(attr.evidence_id, "Custom / Unseen Dataset") if attr.evidence_id else "Custom / Unseen Dataset"
+            attr_suspicious = bool(attr.entity_id and attr.entity_id in active_finding_entity_ids)
+            attr_risk_score = 15 if attr_suspicious else 0
             grouped_attrs[gkey] = {
                 "id": f"attr:{attr.id}",
                 "record_kind": "ATTRIBUTE",
@@ -494,7 +512,9 @@ def _build_case_parameter_records(db: Session, case_id: str) -> list[dict[str, A
                 "occurrence_count": 1,
                 "relationship_count": 0,
                 "is_connected": False,
-                "is_suspicious": bool(attr.entity_id and attr.entity_id in active_finding_entity_ids),
+                "is_suspicious": attr_suspicious,
+                "risk_score": attr_risk_score,
+                "risk_level": risk_level_for_score(attr_risk_score),
                 "first_seen_at": obs,
                 "last_seen_at": obs,
                 "source_field_path": attr.source_field_path or attr.attribute_name,
@@ -549,6 +569,8 @@ def _build_case_parameter_records(db: Session, case_id: str) -> list[dict[str, A
             gkey = (primary_cat, subcat, ev_row.evidence_id, val_str)
             if gkey not in grouped_attrs:
                 method = "UNMAPPED_ATTRIBUTE" if is_unk else "EVENT_PROPERTY"
+                evprop_suspicious = bool(ev_row.actor_entity_id and ev_row.actor_entity_id in active_finding_entity_ids)
+                evprop_risk_score = 15 if evprop_suspicious else 0
                 grouped_attrs[gkey] = {
                     "id": f"evprop:{ev_row.id}:{subcat}:{len(grouped_attrs)}",
                     "record_kind": "ATTRIBUTE",
@@ -576,7 +598,9 @@ def _build_case_parameter_records(db: Session, case_id: str) -> list[dict[str, A
                     "occurrence_count": 1,
                     "relationship_count": 0,
                     "is_connected": False,
-                    "is_suspicious": bool(ev_row.actor_entity_id and ev_row.actor_entity_id in active_finding_entity_ids),
+                    "is_suspicious": evprop_suspicious,
+                    "risk_score": evprop_risk_score,
+                    "risk_level": risk_level_for_score(evprop_risk_score),
                     "first_seen_at": obs,
                     "last_seen_at": obs,
                     "source_field_path": prop_name,
@@ -799,6 +823,8 @@ def query_extracted_parameters(
             return (item["evidence_count"], item["occurrence_count"], str(item["canonical_value"]).lower())
         if sort_by == "relationships":
             return (item["relationship_count"], item["occurrence_count"], str(item["canonical_value"]).lower())
+        if sort_by == "risk_score":
+            return (item["risk_score"], item["occurrence_count"], str(item["canonical_value"]).lower())
         if sort_by == "first_seen":
             dt = item["first_seen_at"]
             null_rank = (0 if dt is not None else 1) if not reverse else (1 if dt is not None else 0)

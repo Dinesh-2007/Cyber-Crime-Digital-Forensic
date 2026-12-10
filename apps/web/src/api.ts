@@ -1,5 +1,5 @@
 import type {
-  ApiErrorShape, ApiList, CanonicalFieldSpec, CaseRecord, CaseSummary, DashboardRecord, Entity,
+  ApiErrorShape, ApiList, CanonicalFieldSpec, CaseRecord, CaseRiskResponse, CaseSummary, DashboardRecord, Entity,
   EntityExplorerFilters, EntityExplorerItem, EntityExplorerMeta, EntityFacetsResponse,
   EntityTypeRecord, EvaluationRecord, EvidenceContent, EvidencePreviewRecord, EvidenceRecord,
   EvidenceSchemaRecord, ExtractedJsonResponse, FieldMappingRecord, FieldMappingsMeta, Finding,
@@ -133,6 +133,12 @@ export const api = {
   cases: (filters: Record<string, string | number | undefined> = {}) => request<ApiList<CaseRecord>>(`/cases${query(filters)}`),
   case: (caseId: string) => request<CaseRecord>(`/cases/${caseId}`),
   caseSummary: (caseId: string) => request<CaseSummary>(`/cases/${caseId}/summary`),
+  getCaseRisk: (caseId: string) => request<CaseRiskResponse>(`/cases/${caseId}/risk`),
+  recalculateCaseRisk: (caseId: string, useGemini = true) =>
+    request<CaseRiskResponse>(`/cases/${caseId}/risk/recalculate`, {
+      method: 'POST',
+      body: JSON.stringify({ use_gemini: useGemini }),
+    }),
   createCase: (body: Record<string, unknown>) => request<CaseRecord>('/cases', { method: 'POST', body: JSON.stringify(body) }),
   updateCase: (caseId: string, body: Record<string, unknown>) => request<CaseRecord>(`/cases/${caseId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   uploadLimits: (caseId: string) => request<UploadLimitsRecord>(`/cases/${caseId}/evidence/upload-limits`),
@@ -152,6 +158,11 @@ export const api = {
     return request<UploadResult>(`/cases/${caseId}/evidence/images`, { method: 'POST', body })
   },
   retryEvidence: (caseId: string, evidenceId: string) => request<{ job_id: string; status: string }>(`/cases/${caseId}/evidence/${evidenceId}/retry`, { method: 'POST' }),
+  checkEvidenceVirusTotal: (caseId: string, evidenceId: string, submitIfMissing = false) =>
+    request<EvidenceRecord>(`/cases/${caseId}/evidence/${evidenceId}/virustotal`, {
+      method: 'POST',
+      body: JSON.stringify({ submit_if_missing: submitIfMissing }),
+    }),
   reprocessEvidence: (caseId: string, evidenceId: string, body: { preserve_confirmed_mappings?: boolean; template_id?: string | null } = {}) =>
     request<{ job_id: string; evidence_id: string; status: string }>(`/cases/${caseId}/evidence/${evidenceId}/reprocess`, {
       method: 'POST',
