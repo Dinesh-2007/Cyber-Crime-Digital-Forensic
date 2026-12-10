@@ -1,0 +1,28 @@
+From: "KYC Alert Desk" <support@kyc-axis-verify.example.test>
+To: "Meera Krishnan" <meera.k@example.com>
+Cc: security-audit@example.com
+Subject: Urgent KYC Verification Required for Reference TXN-2026-88914021
+Date: Wed, 18 Nov 2026 14:14:10 +0530
+Message-ID: <msg-20261118-141410-991@kyc-axis-verify.example.test>
+Received: from relay01.kyc-axis-verify.example.test ([203.0.113.45]) by mail.example.com with ESMTPS; Wed, 18 Nov 2026 14:14:12 +0530
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY-CYBERTRACE-TEST"
+
+--BOUNDARY-CYBERTRACE-TEST
+Content-Type: text/plain; charset="utf-8"
+
+Dear Meera,
+
+Your account victim.meera@okaxis requires immediate KYC re-validation.
+Please verify using https://kyc-axis-verify.example.test/login?ref=TXN-2026-88914021
+or call our helpdesk at +91 98765 43210.
+
+Fallback operator contact: +91 91234 56789
+
+--BOUNDARY-CYBERTRACE-TEST
+Content-Type: application/pdf; name="kyc_form.pdf"
+Content-Disposition: attachment; filename="kyc_form.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJSBTYW1wbGUgZW1wdHkgYXR0YWNobWVudCBwbGFjZWhvbGRlcgolJUVPRgo=
+--BOUNDARY-CYBERTRACE-TEST--

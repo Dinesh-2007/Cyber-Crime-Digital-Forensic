@@ -1,0 +1,4 @@
+txn_id,timestamp,sender_upi,receiver_upi,sender_account,receiver_account,amount,currency,balance,merchant,device_id,ip_address,status,ref_code,risk_cohort_alpha,terminal_seal_tag
+TXN-2026-88914021,2026-11-18T14:22:10Z,victim.meera@okaxis,mule.rajesh99@ybl,ACCT-AXIS-77889900,ACCT-MULE-33445566,48500.0,INR,12450.0,P2P Instant Transfer,DEV-WIN11-884,203.0.113.45,SUCCESS,KYC-HOP-01,HIGH_VELOCITY_MULE,SEAL-MUM-77A
+TXN-2026-88914021,2026-11-18T14:22:10Z,victim.meera@okaxis,mule.rajesh99@ybl,ACCT-AXIS-77889900,ACCT-MULE-33445566,48500.0,INR,12450.0,P2P Instant Transfer,DEV-WIN11-884,203.0.113.45,SUCCESS,KYC-HOP-01,HIGH_VELOCITY_MULE,SEAL-MUM-77A
+TXN-2026-88914099,2026-11-18T14:26:40Z,mule.rajesh99@ybl,cashout.agent03@ibl,ACCT-MULE-33445566,ACCT-CASHOUT-991100,47900.0,INR,600.0,ATM Cashout Node 3,DEV-DROID-519,198.51.100.77,SUCCESS,KYC-HOP-02,RAPID_LAYERING,SEAL-DEL-12B

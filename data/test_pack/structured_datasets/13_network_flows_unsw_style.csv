@@ -1,0 +1,3 @@
+srcip,dstip,sport,dport,proto,sbytes,dbytes,spkts,dpkts,sttl,dttl,packet_loss,connection_count,attack_cat,label,vector_score,custom_probe_flag,timestamp
+198.51.100.77,203.0.113.45,52412,443,TCP,18420,96410,42,68,64,58,0.0,4,Phishing-Relay,1,0.94,TLS_SNI_MISMATCH,2026-11-18T14:16:05Z
+203.0.113.45,10.20.4.20,41920,443,TCP,5270,12800,20,19,58,64,0.02,9,Credential-Stuffing,1,0.89,BURST_OAUTH_TOKEN,2026-11-18T14:19:44Z

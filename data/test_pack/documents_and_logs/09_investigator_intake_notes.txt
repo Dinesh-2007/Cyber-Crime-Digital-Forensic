@@ -1,0 +1,16 @@
+CASE INTAKE STATEMENT — SYNTHETIC TEST CASE
+Timestamp: 2026-11-18T15:05:00+05:30
+Complainant: Meera Krishnan (Employee ID: EMP-4092)
+Email: meera.k@example.com
+Phone: +91 98765 43210
+Victim UPI: victim.meera@okaxis
+Victim Bank Account: ACCT-AXIS-77889900
+
+Summary:
+At 2026-11-18T14:15:02+05:30, complainant received a spoofed email from
+support@kyc-axis-verify.example.test directing her to
+https://kyc-axis-verify.example.test/login?ref=TXN-2026-88914021.
+Shortly after entering OTP, INR 48500.00 was debited via transaction TXN-2026-88914021
+to beneficiary UPI mule.rajesh99@ybl (+91 91234 56789).
+Endpoint triage on workstation DEV-WIN11-884 (IP 198.51.100.77) observed a connection
+to relay server 203.0.113.45 and binary kyc_updater.exe.

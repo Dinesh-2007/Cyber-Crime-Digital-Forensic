@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<siem_alerts feed="cybertrace-test-pack" environment="synthetic">
+  <alert id="EVT-SIEM-9001" severity="high" sensor_id="SENS-EDGE-04">
+    <timestamp>2026-11-18T14:19:44Z</timestamp>
+    <employee_id>EMP-4092</employee_id>
+    <username>meera.k@example.com</username>
+    <src_ip>203.0.113.45</src_ip>
+    <dst_ip>10.20.4.20</dst_ip>
+    <mac_address>AA:BB:CC:11:22:33</mac_address>
+    <hostname>FIN-WKS-4092.corp.example.test</hostname>
+    <process>powershell.exe</process>
+    <filename>kyc_updater.exe</filename>
+    <file_path>C:\Users\meera.k\Downloads\kyc_updater.exe</file_path>
+    <file_hash>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</file_hash>
+    <activity>SUSPICIOUS_LOGIN_AND_DROPPER</activity>
+    <login_status>SUCCESS</login_status>
+    <custom_sensor_tag>RULE_SIG_8842</custom_sensor_tag>
+  </alert>
+  <alert id="EVT-SIEM-9002" severity="medium" sensor_id="SENS-PROXY-02">
+    <timestamp>2026-11-18T14:21:10Z</timestamp>
+    <employee_id>EMP-4092</employee_id>
+    <username>meera.k@example.com</username>
+    <src_ip>198.51.100.77</src_ip>
+    <dst_ip>203.0.113.45</dst_ip>
+    <url>https://kyc-axis-verify.example.test/login?ref=TXN-2026-88914021</url>
+    <domain>kyc-axis-verify.example.test</domain>
+    <activity>PHISHING_URL_POST</activity>
+    <login_status>CHALLENGED</login_status>
+    <custom_sensor_tag>RULE_SIG_8849</custom_sensor_tag>
+  </alert>
+</siem_alerts>

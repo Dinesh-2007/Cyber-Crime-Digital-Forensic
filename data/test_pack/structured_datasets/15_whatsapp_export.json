@@ -1,0 +1,36 @@
+{
+  "platform": "WhatsApp",
+  "group_id": "grp_cashout_77",
+  "conversation_id": "conv_wa_8891",
+  "exported_at": "2026-11-18T14:40:00Z",
+  "messages": [
+    {
+      "message_id": "WA-MSG-1001",
+      "timestamp": "2026-11-18T14:21:05Z",
+      "sender": "+91 91234 56789",
+      "recipient": "+91 99887 76655",
+      "message": "Target clicked link https://kyc-axis-verify.example.test/login?ref=TXN-2026-88914021",
+      "attachment": "kyc_form.pdf",
+      "file_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "metadata": {
+        "src_ip": "203.0.113.45",
+        "device_id": "DEV-DROID-519",
+        "custom_channel_badge": "GOLD_MULE_NODE"
+      }
+    },
+    {
+      "message_id": "WA-MSG-1002",
+      "timestamp": "2026-11-18T14:24:50Z",
+      "sender": "@mule_rajesh",
+      "recipient": "cashout.agent03@ibl",
+      "message": "Received INR 48500.00 in mule.rajesh99@ybl ref TXN-2026-88914021, forwarding TXN-2026-88914099",
+      "attachment": null,
+      "file_hash": null,
+      "metadata": {
+        "src_ip": "198.51.100.77",
+        "device_id": "DEV-DROID-519",
+        "custom_channel_badge": "CASHOUT_CONFIRMED"
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520">
+  <rect width="1200" height="520" fill="#ffffff"/>
+  <rect width="1200" height="90" fill="#0f766e"/>
+  <text x="36" y="42" fill="#ffffff" font-family="DejaVu Sans, Arial, sans-serif" font-size="26" font-weight="bold">INFRASTRUCTURE PIVOT DIAGRAM (SYNTHETIC SVG)</text>
+  <text x="36" y="72" fill="#ccfbf1" font-family="DejaVu Sans, Arial, sans-serif" font-size="16">Observed attack relay paths and artifact hashes</text>
+  <rect x="40" y="130" width="330" height="170" rx="12" fill="#f8fafc" stroke="#0f766e" stroke-width="2"/>
+  <text x="60" y="165" fill="#0f172a" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="bold">Victim Account</text>
+  <text x="60" y="198" fill="#334155" font-family="monospace" font-size="15">meera.k@example.com</text>
+  <text x="60" y="226" fill="#334155" font-family="monospace" font-size="15">victim.meera@okaxis</text>
+  <text x="60" y="254" fill="#334155" font-family="monospace" font-size="15">Device: DEV-WIN11-884</text>
+  <rect x="435" y="130" width="330" height="170" rx="12" fill="#f8fafc" stroke="#0f766e" stroke-width="2"/>
+  <text x="455" y="165" fill="#0f172a" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="bold">Phishing Relay</text>
+  <text x="455" y="198" fill="#334155" font-family="monospace" font-size="15">kyc-axis-verify.example.test</text>
+  <text x="455" y="226" fill="#334155" font-family="monospace" font-size="15">IP: 203.0.113.45</text>
+  <text x="455" y="254" fill="#334155" font-family="monospace" font-size="15">Proxy: 198.51.100.77</text>
+  <rect x="830" y="130" width="330" height="170" rx="12" fill="#f8fafc" stroke="#b45309" stroke-width="2"/>
+  <text x="850" y="165" fill="#0f172a" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="bold">Cashout Endpoint</text>
+  <text x="850" y="198" fill="#334155" font-family="monospace" font-size="15">mule.rajesh99@ybl</text>
+  <text x="850" y="226" fill="#334155" font-family="monospace" font-size="15">TXN-2026-88914021</text>
+  <text x="850" y="254" fill="#334155" font-family="monospace" font-size="15">+91 91234 56789</text>
+  <text x="40" y="360" fill="#0f172a" font-family="monospace" font-size="15">Artifact: kyc_updater.exe | SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</text>
+  <text x="40" y="395" fill="#475569" font-family="monospace" font-size="15">Observed Window: 2026-11-18T14:15:00Z to 2026-11-18T14:25:00Z</text>
+</svg>
